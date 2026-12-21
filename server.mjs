@@ -1,0 +1,76 @@
+import http from 'node:http'
+import {DatabaseSync} from 'node:sqlite'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {readFileSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import {models,debate} from './ai.mjs'
+
+process.umask(0o077)
+const run=promisify(execFile)
+const host=process.env.HOST||'127.0.0.1', port=8768
+const db=new DatabaseSync(process.env.DB || 'tribune.db')
+db.exec('CREATE TABLE IF NOT EXISTS debates(id TEXT PRIMARY KEY, updated INTEGER, data TEXT)')
+const get=id=>JSON.parse(db.prepare('SELECT data FROM debates WHERE id=?').get(id)?.data||'null')
+const pending=new Set()
+const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript']}
+async function allowed(ip){
+  if(ip===host)return true
+  const {stdout}=await run('/usr/bin/tailscale',['whois','--json',ip],{timeout:3000})
+  return !!process.env.OWNER && String(JSON.parse(stdout).Node.User)===process.env.OWNER
+}
+http.createServer(async(req,res)=>{
+  function send(data,status=200){
+    res.writeHead(status,{'Content-Type':'application/json'})
+    res.end(JSON.stringify(data))
+  }
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+  res.setHeader('Referrer-Policy','no-referrer')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  if(req.headers.host!==host+':'+port || !await allowed(req.socket.remoteAddress).catch(()=>false))return send({},403)
+  const path=req.url
+  if(req.method==='GET'){
+    if(Object.hasOwn(files,path)){
+      const [name,type]=files[path]
+      res.setHeader('Content-Type',type+'; charset=utf-8')
+      return res.end(readFileSync('public/'+name))
+    }
+    if(path==='/api')return send({models:await models(),list:db.prepare("SELECT id,updated,json_extract(data,'$.topic') topic,json_extract(data,'$.position') position FROM debates ORDER BY updated DESC").all()})
+    if(path.startsWith('/api/'))return send(get(path.slice(5)))
+    return send({},404)
+  }
+  if(req.method!=='POST'||path!=='/api'||req.headers.origin!=='http://'+req.headers.host||req.headers['content-type']!=='application/json')return send({},403)
+  let id
+  try{
+    let raw=''
+    req.setEncoding('utf8')
+    for await(const part of req){raw+=part;if(raw.length>16000)return send({},413)}
+    const body=JSON.parse(raw)
+    const reject=(error)=>send({error},400)
+    const d=body.id?get(body.id):{id:randomUUID(),topic:body.topic?.trim(),position:body.position?.trim(),turns:[]}
+    if(!d)return reject('Débat introuvable.')
+    if(pending.has(d.id))return reject('Une réponse est déjà en cours.')
+    if(body.id && d.turns.length!==body.version)return reject('Ce débat a changé. Rouvrez-le depuis l’historique.')
+    if(body.id && body.remove){
+      db.prepare('DELETE FROM debates WHERE id=?').run(d.id)
+      return send({})
+    }
+    const input=body.id?body.input?.trim():''
+    if(!d.topic||!d.position||d.topic.length>250||d.position.length>1200||(body.id&&!input)||input.length>5000)return reject('Champs incomplets ou trop longs.')
+    id=d.id
+    pending.add(id)
+    if(!(await models()).some(m=>m.id===body.model))return reject('Modèle indisponible.')
+    d.model=body.model
+    const answer=await debate(d,input)
+    if(input==='/vérifie')d.turns.push({role:'check',checks:answer})
+    else if(input==='/bilan')d.turns.push({role:'review',content:answer})
+    else {
+      if(input)d.turns.push({role:'user',content:input})
+      d.turns.push({role:'assistant',content:answer})
+    }
+    db.prepare('INSERT OR REPLACE INTO debates VALUES(?,?,?)').run(id,Date.now(),JSON.stringify(d))
+    send(d)
+  }catch(e){send({error:e.name==='Error'?e.message:'Service indisponible. Réessayez dans un instant.'},502)}
+  finally{if(id)pending.delete(id)}
+}).listen(port,host)
