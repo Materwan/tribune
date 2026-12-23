@@ -23,6 +23,7 @@ const ideas=[
  ['Logement','Construire davantage en ville ?','Défends la densification urbaine pour limiter l’artificialisation des sols.'],
  ['Économie','Un revenu universel pour tous ?','Oppose-toi au versement d’un revenu de base sans condition de ressources.']
 ]
+const kinds={primaire:'Source officielle','vérification':'Service de vérification',autre:'Autre source'}
 let page=0, current=null, busy=false, timer
 const add=(parent,tag,text,cls='')=>{
  const el=document.createElement(tag)
@@ -87,6 +88,7 @@ function show(d){
     link.href=s.url
     link.target='_blank'
     link.rel='noopener noreferrer'
+    if(kinds[s.kind])add(quote,'small',kinds[s.kind])
    }
   }
   add(block,'small','Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.')

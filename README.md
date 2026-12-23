@@ -68,9 +68,9 @@ Tribune uses HTTP inside the Tailscale tunnel. It allows requests from the serve
 ## Data, costs, and limitations
 
 - **Shared history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. All authorized devices can read and delete debates.
-- **External services.** OpenCode Go processes debate messages and analysis requests. Brave Search receives search queries for fact-checks. A single check can use three model calls and two searches.
-- **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
+- **External services.** OpenCode Go processes debate messages and analysis requests. Brave Search receives search queries for fact-checks. A single check can use three model calls and four searches.
+- **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
 - **Models.** The server refreshes the Go catalog hourly and lists Chat Completions models that the provider does not flag as using data for training.
-- **Credentials.** API keys stay on the server. For OpenCode, Tribune checks the process environment, then `.env`, then `../llm_api/.env`. For Brave, the local `.env` takes precedence over the process environment. Changes to key files take effect on the next request.
+- **Credentials.** API keys stay on the server. For OpenCode, Tribune checks the process environment, then `.env`. For Brave, the local `.env` takes precedence over the process environment. Changes to key files take effect on the next request.
 
 See [the original design notes](TODO.md) for the reasoning behind the game and ideas for future versions.
