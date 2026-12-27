@@ -28,14 +28,15 @@ Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts c
 1. Enter a topic and the position you want the AI to defend, or select a suggested topic and edit the prefilled fields.
 2. Choose an OpenCode Go model and click **Lancer le débat**. You can switch models during the discussion.
 3. Respond in French. On desktop, press **Enter** to send or **Shift + Enter** to insert a line break.
-4. Open **Historique** to resume a saved debate from any authorized device.
+4. Open **Observateur** to ask for information, sources, or help with the debate. On narrow screens the panel takes the place of the debate until you close it.
+5. Open **Historique** to resume the debate and its observer conversation from any authorized device.
 
 | Command | Button | What it does |
 | --- | --- | --- |
 | `/vérifie` | **Vérifier** | Checks up to one factual claim from each side of the latest exchange and shows supporting excerpts when available. |
 | `/bilan` | **Bilan** | Reviews both sides’ strongest arguments, weaknesses, and possible fallacies, then flags claims worth checking. |
 
-The AI opponent does not see fact-checks or reviews in its conversation history. You can keep debating after either command.
+Debate and observer replies appear as they are generated. The observer shows when it calls Brave Search and links to cited results. Its messages, fact-checks, and reviews are stored with the debate in a separate conversation.
 
 ## Private access with Tailscale
 
@@ -80,7 +81,7 @@ Tribune serves HTTPS with the Tailscale certificate when `TLS_CERT` and `TLS_KEY
 ## Data, costs, and limitations
 
 - **Shared history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. All authorized devices can read and delete debates.
-- **External services.** OpenCode Go processes debate messages and analysis requests. Brave Search receives search queries for fact-checks. A single check can use three model calls and four searches.
+- **External services.** OpenCode Go processes debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches.
 - **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
 - **Models.** The server refreshes the Go catalog hourly and lists Chat Completions models that the provider does not flag as using data for training.
 - **Credentials.** API keys stay on the server. For OpenCode, Tribune checks the process environment, then `.env`. For Brave, the local `.env` takes precedence over the process environment. Changes to key files take effect on the next request.

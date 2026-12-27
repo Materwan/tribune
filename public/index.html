@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tribune — Débat politique</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
 </head>
 <body>
 <header><nav>
 <button id="brand"><svg viewBox="0 0 42 38" width="39" fill="currentColor"><path d="M1 3h18v21L7 35l4-11H1zm22 0h18v21L29 35l4-11H23z"/></svg>Tribune</button>
 <button id="history" data-icon="history">Historique</button>
+<button id="theme" type="button" aria-label="Activer le thème clair" title="Changer de thème"></button>
 <button id="help" aria-label="Mode d’emploi" data-icon="help"></button>
 </nav></header>
 <main>
@@ -32,12 +34,34 @@
 </aside>
 </section>
 <section id="room" hidden>
+<div class="room-top row">
 <button id="back" data-icon="plus">Nouveau débat</button>
+<button id="toggle-observer" type="button" aria-controls="observer" aria-expanded="false" data-icon="panel">Observateur</button>
+</div>
+<div id="debate-scroll" class="transcript" tabindex="0" aria-label="Conversation du débat">
 <h1 id="subject"></h1><p id="stance"></p><div id="thread"></div>
+</div>
 <form id="reply">
 <textarea id="input" placeholder="Votre argument ou votre question…" aria-label="Votre réponse" maxlength="5000" required></textarea>
-<div class="row"><button type="button" id="check" data-icon="search">Vérifier</button><button type="button" id="review" data-icon="list">Bilan</button><button type="button" id="change" data-icon="box" title="Changer de modèle"></button><button class="primary" id="send" data-icon="arrow" aria-label="Envoyer"></button></div>
+<div class="row"><button type="button" id="change" data-icon="box" title="Changer de modèle"></button><button class="primary" id="send" data-icon="arrow" aria-label="Envoyer au débat"></button></div>
 </form>
+<aside id="observer" aria-labelledby="observer-title" hidden>
+<div class="observer-top">
+<h2 id="observer-title">Observateur</h2>
+<div class="row observer-actions">
+<button type="button" id="check" data-icon="search">Vérifier</button>
+<button type="button" id="review" data-icon="list">Bilan</button>
+</div>
+</div>
+<div id="observer-scroll" class="transcript" tabindex="0" aria-label="Conversation avec l’observateur">
+<p id="observer-empty">Demandez des sources, une vérification ou de l’aide sur le débat.</p>
+<div id="observer-thread"></div>
+</div>
+<form id="observer-reply">
+<textarea id="observer-input" placeholder="Votre question à l’observateur…" aria-label="Votre question à l’observateur" maxlength="5000" required></textarea>
+<button class="primary" data-icon="arrow" aria-label="Envoyer à l’observateur"></button>
+</form>
+</aside>
 </section>
 <p id="status" role="status" hidden></p>
 </main>

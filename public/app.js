@@ -1,5 +1,13 @@
 import {art} from './art.js'
 const $=id=>document.getElementById(id)
+function setTheme(theme){
+ document.documentElement.dataset.theme=theme
+ localStorage.theme=theme
+ $('theme').textContent=theme==='dark'?'☀':'☾'
+ $('theme').setAttribute('aria-label',theme==='dark'?'Activer le thème clair':'Activer le thème sombre')
+}
+setTheme(localStorage.theme==='light'?'light':'dark')
+$('theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')
 const paths={
  history:'M3 11a9 9 0 1 1 2 7M3 4v7h6M12 7v5l3 2',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1M12 17h.1',
@@ -8,6 +16,7 @@ const paths={
  refresh:'M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6',
  up:'M5 19 19 5M6 5h13v13',close:'M5 5l14 14M19 5 5 19',plus:'M4 12h16M12 4v16',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',
+ panel:'M3 4h18v16H3zM14 4v16',
  list:'M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2',
  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'
 }
@@ -46,11 +55,11 @@ function cards(){
 }
 cards()
 $('shuffle').onclick=()=>{page=4-page; cards()}
-function notice(text,wait=false){
+function notice(text){
  clearTimeout(timer)
  $('status').textContent=text
  $('status').hidden=!text
- if(!wait)timer=setTimeout(()=>{$('status').hidden=true},6500)
+ if(text)timer=setTimeout(()=>{$('status').hidden=true},6500)
 }
 async function api(path='',data){
  const res=await fetch('/api'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
@@ -59,76 +68,174 @@ async function api(path='',data){
  if(!result)throw Error('Débat introuvable.')
  return result
 }
-function show(d){
+async function stream(body,onEvent){
+ const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(body)})
+ if(!res.ok){
+  const result=await res.json()
+  throw Error(result.error||'Accès refusé.')
+ }
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+ let buffer=''
+ try{
+  while(true){
+   const {value,done}=await reader.read()
+   if(done)break
+   buffer+=value
+   const lines=buffer.split('\n')
+   buffer=lines.pop()
+   for(const line of lines){
+    const {type,data}=JSON.parse(line)
+    if(type==='done')return data
+    if(type==='error')throw Error(data)
+    onEvent(type,data)
+   }
+  }
+  throw Error('Connexion interrompue. Rouvrez le débat depuis l’historique avant de réessayer.')
+ }finally{await reader.cancel().catch(()=>{})}
+}
+const plain=text=>text.replace(/\*\*/g,'').replace(/^#+ /gm,'')
+const labels={user:'Vous',review:'Bilan du débat',check:'Vérification des faits'}
+function sourceLink(parent,s){
+ const link=add(parent,'a',s.title||s.url)
+ link.href=s.url
+ link.target='_blank'
+ link.rel='noopener noreferrer'
+ if(kinds[s.kind])add(parent,'small',kinds[s.kind])
+}
+function message(parent,t,observer=false){
+ const block=add(parent,'article','',t.role)
+ add(block,'strong',labels[t.role]||(observer?'Observateur':'Adversaire IA'))
+ if(t.role!=='check'){
+  add(block,'p',plain(t.content))
+  if(t.sources?.length){
+   const links=add(block,'ul','','sources')
+   for(const source of t.sources){
+    const item=add(links,'li','['+source.number+'] ')
+    sourceLink(item,source)
+   }
+  }
+  return block
+ }
+ if(!t.checks.length)add(block,'p','Aucun fait vérifiable identifié dans ce dernier échange.')
+ for(const c of t.checks){
+  add(block,'small',c.role==='user'?'Vous':'Adversaire IA')
+  add(block,'b',c.fact)
+  add(block,'p',c.verdict+' — '+c.reason)
+  for(const s of c.evidence)sourceLink(add(block,'blockquote',s.text+' '),s)
+ }
+ add(block,'small','Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.')
+ return block
+}
+const compact=matchMedia('(max-width:760px)')
+let observerOpen=!compact.matches
+function setObserver(open){
+ observerOpen=open
+ $('toggle-observer').setAttribute('aria-expanded',open)
+ $('observer').hidden=!open
+ $('room').classList.toggle('observer-open',open)
+}
+setObserver(observerOpen)
+compact.addEventListener('change',()=>setObserver(!compact.matches))
+$('toggle-observer').onclick=()=>setObserver(!observerOpen)
+const nearEnd=el=>el.scrollHeight-el.scrollTop-el.clientHeight<48
+function renderThread(parent,turns,observer=false){
+ parent.replaceChildren()
+ for(const turn of turns)message(parent,turn,observer)
+}
+function show(d,{debateTop,observerTop}={}){
  current=d
  $('home').hidden=!!d
  $('room').hidden=!d
+ document.body.classList.toggle('in-room',!!d)
  if(!d){window.scrollTo(0,0);return}
  if([...$('model').options].some(o=>o.value===d.model))$('model').value=d.model
  $('change').innerHTML=icon('box')
  $('change').append($('model').selectedOptions[0].textContent)
  $('subject').textContent=d.topic
  $('stance').textContent=d.position
- $('thread').replaceChildren()
- for(const t of d.turns){
-  const block=add($('thread'),'article','',t.role)
-  add(block,'strong',{assistant:'Adversaire IA',user:'Vous',review:'Bilan du débat',check:'Vérification des faits'}[t.role])
-  if(t.role!=='check'){
-   add(block,'p',t.content.replace(/\*\*/g,'').replace(/^#+ /gm,''))
-   continue
-  }
-  if(!t.checks.length)add(block,'p','Aucun fait vérifiable identifié dans ce dernier échange.')
-  for(const c of t.checks){
-   add(block,'small',c.role==='user'?'Vous':'Adversaire IA')
-   add(block,'b',c.fact)
-   add(block,'p',c.verdict+' — '+c.reason)
-   for(const s of c.evidence){
-    const quote=add(block,'blockquote',s.text+' ')
-    const link=add(quote,'a',s.title||s.url)
-    link.href=s.url
-    link.target='_blank'
-    link.rel='noopener noreferrer'
-    if(kinds[s.kind])add(quote,'small',kinds[s.kind])
-   }
-  }
-  add(block,'small','Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.')
- }
- if(d.turns.length===1)window.scrollTo(0,0)
- else $('thread').lastChild.scrollIntoView({block:'start'})
+ const mainTurns=d.turns.filter(t=>t.role==='user'||t.role==='assistant')
+ const observerTurns=[...d.turns.filter(t=>t.role==='check'||t.role==='review'),...(d.observer||[])]
+ renderThread($('thread'),mainTurns)
+ renderThread($('observer-thread'),observerTurns,true)
+ $('observer-empty').hidden=!!observerTurns.length
+ $('debate-scroll').scrollTop=debateTop??(mainTurns.length<=1?0:$('debate-scroll').scrollHeight)
+ $('observer-scroll').scrollTop=observerTop??$('observer-scroll').scrollHeight
 }
-async function submit(input){
+async function submit(input,observer=false,field){
  if(busy)return
  busy=true
- const body=current?{id:current.id,version:current.turns.length,input}:{topic:$('topic').value,position:$('position').value}
+ const previous=current
+ const command=observer&&(input==='/vérifie'||input==='/bilan')
+ const body=current?{id:current.id,version:current.turns.length,observerVersion:current.observer?.length||0,input,channel:observer?'observer':'debate'}:{topic:$('topic').value.trim(),position:$('position').value.trim()}
  body.model=$('model').value
- const controls=document.querySelectorAll('button,textarea,select,input')
+ const controls=[...document.querySelectorAll('button:not(#toggle-observer),select,input')].filter(el=>!el.disabled)
  controls.forEach(el=>el.disabled=true)
- notice(input==='/vérifie'?'Recherche de sources en cours…':input==='/bilan'?'Analyse du débat…':current?'L’IA prépare sa réponse…':'L’IA prépare son ouverture…',true)
+ notice('')
+ if(!previous)show({...body,turns:[]})
+ if(observer)setObserver(true)
+ const thread=$(observer?'observer-thread':'thread')
+ const scroller=$(observer?'observer-scroll':'debate-scroll')
+ $('observer-empty').hidden=observer||!!$('observer-thread').childElementCount
+ if(input&&!command)message(thread,{role:'user',content:input},observer)
+ const answer=message(thread,{role:input==='/bilan'?'review':'assistant',content:''},observer)
+ if(input==='/vérifie')answer.querySelector('strong').textContent=labels.check
+ const content=answer.querySelector('p')
+ const status=add(answer,'div',input==='/vérifie'?'Repérage des affirmations…':input==='/bilan'?'Analyse du débat…':observer?'L’observateur prépare sa réponse…':previous?'L’IA prépare sa réponse…':'L’IA prépare son ouverture…','response-status')
+ status.setAttribute('role','status')
+ if(previous)scroller.scrollTop=scroller.scrollHeight
+ let raw=''
  try{
-  const d=await api('',body)
-  if($('input').value.trim()===input)$('input').value=''
-  show(d)
-  notice('')
- }catch(e){notice(e.message)}
- finally{busy=false;controls.forEach(el=>el.disabled=false)}
-}
-$('setup').onsubmit=e=>{e.preventDefault();submit('')}
-$('reply').onsubmit=e=>{
- e.preventDefault()
- const value=$('input').value.trim()
- if(value)submit(value==='/verifie'?'/vérifie':value)
-}
-$('input').onkeydown=e=>{
- if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){
-  e.preventDefault();$('reply').requestSubmit()
+  const d=await stream(body,(type,data)=>{
+   const follow=nearEnd(scroller)
+   if(type==='tool'){
+    status.hidden=false
+    status.textContent=data.active?'Recherche Brave · '+data.query:'Analyse des résultats…'
+   }
+   if(type==='delta'){
+    status.hidden=true
+    raw+=data
+    content.textContent=plain(raw)
+   }
+   if(follow)scroller.scrollTop=scroller.scrollHeight
+  })
+  if(field&&(field.value.trim()===input||input==='/vérifie'&&field.value.trim()==='/verifie'))field.value=''
+  show(d,{
+   debateTop:!observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('debate-scroll').scrollTop,
+   observerTop:observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('observer-scroll').scrollTop
+  })
+  if(input==='/vérifie'&&observerOpen)thread.lastElementChild.scrollIntoView({block:'start'})
+ }catch(e){
+  show(previous,{debateTop:$('debate-scroll').scrollTop,observerTop:$('observer-scroll').scrollTop})
+  notice(e.message)
+ }finally{
+  busy=false
+  controls.forEach(el=>el.disabled=false)
  }
 }
-$('check').onclick=()=>submit('/vérifie')
-$('review').onclick=()=>submit('/bilan')
+$('setup').onsubmit=e=>{e.preventDefault();submit('')}
+function bindReply(form,field,observer){
+ $(form).onsubmit=e=>{
+  e.preventDefault()
+  const value=$(field).value.trim()
+  const input=value==='/verifie'?'/vérifie':value
+  if(input)submit(input,observer||input==='/vérifie'||input==='/bilan',$(field))
+ }
+ $(field).onkeydown=e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){
+   e.preventDefault()
+   $(form).requestSubmit()
+  }
+ }
+}
+bindReply('reply','input',false)
+bindReply('observer-reply','observer-input',true)
+$('check').onclick=()=>submit('/vérifie',true)
+$('review').onclick=()=>submit('/bilan',true)
 $('brand').onclick=$('back').onclick=()=>{
  $('setup').reset()
  $('model').value=current?.model||localStorage.model||$('model').options[0]?.value
  $('input').value=''
+ $('observer-input').value=''
  show(null)
 }
 function modal(title){
@@ -142,9 +249,9 @@ $('help').onclick=()=>{
  for(const text of [
  'Choisissez un sujet et indiquez la position à défendre. Une carte préremplit ces deux champs. Vous pouvez les modifier avant de commencer.',
  'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
- '/vérifie analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
- '/bilan fait sortir l’IA de son rôle pour examiner les raisonnements des deux côtés. Vous pouvez ensuite poursuivre le débat.',
- 'Les débats sont enregistrés sur votre serveur et transmis à OpenCode Go. Seules les requêtes de vérification sont adressées à Brave Search. Évitez les données sensibles.'
+ 'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
+ 'Bilan examine les raisonnements des deux côtés. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
+ 'Les débats sont enregistrés sur votre serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
  ])add($('body'),'p',text)
 }
 $('change').onclick=()=>{
@@ -178,6 +285,7 @@ $('history').onclick=async()=>{
      const d=await api('/'+item.id)
      $('modal').close()
      $('input').value=''
+     $('observer-input').value=''
      show(d)
     }catch(e){alert(e.message)}
    }
@@ -185,7 +293,7 @@ $('history').onclick=async()=>{
     if(!confirm('Supprimer définitivement ce débat de tous vos appareils ?'))return
     try{
      const d=await api('/'+item.id)
-     await api('',{id:d.id,version:d.turns.length,remove:true})
+     await api('',{id:d.id,version:d.turns.length,observerVersion:d.observer?.length||0,remove:true})
      row.remove()
      if(d.id===current?.id)$('back').click()
      if(!$('body').children.length)add($('body'),'p','Aucun débat enregistré.')

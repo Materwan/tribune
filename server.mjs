@@ -6,7 +6,7 @@ import {promisify} from 'node:util'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {lookup} from 'node:dns/promises'
-import {models,debate} from './ai.mjs'
+import {models,debate,observe} from './ai.mjs'
 
 process.umask(0o077)
 const run=promisify(execFile)
@@ -16,7 +16,7 @@ const db=new DatabaseSync(process.env.DB || 'tribune.db')
 db.exec('CREATE TABLE IF NOT EXISTS debates(id TEXT PRIMARY KEY, updated INTEGER, data TEXT)')
 const get=id=>JSON.parse(db.prepare('SELECT data FROM debates WHERE id=?').get(id)?.data||'null')
 const pending=new Set()
-const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript']}
+const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon']}
 async function allowed(ip){
   if(ip===address)return true
   const {stdout}=await run('/usr/bin/tailscale',['whois','--json',ip],{timeout:3000})
@@ -43,38 +43,54 @@ const handle=async(req,res)=>{
     if(path.startsWith('/api/'))return send(get(path.slice(5)))
     return send({},404)
   }
-  if(req.method!=='POST'||path!=='/api'||req.headers.origin!=='http://'+req.headers.host||req.headers['content-type']!=='application/json')return send({},403)
-  let id
+  const origin=(req.socket.encrypted?'https://':'http://')+req.headers.host
+  if(req.method!=='POST'||path!=='/api'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return send({},403)
+  let id,emit
   try{
     let raw=''
     req.setEncoding('utf8')
     for await(const part of req){raw+=part;if(raw.length>16000)return send({},413)}
     const body=JSON.parse(raw)
     const reject=(error)=>send({error},400)
-    const d=body.id?get(body.id):{id:randomUUID(),topic:body.topic?.trim(),position:body.position?.trim(),turns:[]}
+    const d=body.id?get(body.id):{id:randomUUID(),topic:body.topic?.trim(),position:body.position?.trim(),turns:[],observer:[]}
     if(!d)return reject('Débat introuvable.')
     if(pending.has(d.id))return reject('Une réponse est déjà en cours.')
-    if(body.id && d.turns.length!==body.version)return reject('Ce débat a changé. Rouvrez-le depuis l’historique.')
+    if(body.id && (d.turns.length!==body.version || (body.observerVersion!==undefined && (d.observer?.length||0)!==body.observerVersion)))return reject('Ce débat a changé. Rouvrez-le depuis l’historique.')
     if(body.id && body.remove){
       db.prepare('DELETE FROM debates WHERE id=?').run(d.id)
       return send({})
     }
-    const input=body.id?body.input?.trim():''
+    const input=body.id&&typeof body.input==='string'?body.input.trim():''
     if(!d.topic||!d.position||d.topic.length>250||d.position.length>1200||(body.id&&!input)||input.length>5000)return reject('Champs incomplets ou trop longs.')
     id=d.id
     pending.add(id)
     if(!(await models()).some(m=>m.id===body.model))return reject('Modèle indisponible.')
     d.model=body.model
-    const answer=await debate(d,input)
-    if(input==='/vérifie')d.turns.push({role:'check',checks:answer})
-    else if(input==='/bilan')d.turns.push({role:'review',content:answer})
-    else {
+    if(req.headers.accept==='application/x-ndjson'){
+      res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','X-Accel-Buffering':'no'})
+      res.flushHeaders()
+      emit=(type,data)=>{if(!res.destroyed)res.write(JSON.stringify({type,data})+'\n')}
+    }
+    const onDelta=emit?delta=>emit('delta',delta):undefined
+    const command=input==='/verifie'?'/vérifie':input
+    if(body.id && (body.channel==='observer'||command==='/vérifie'||command==='/bilan')){
+      const answer=await observe(d,command,onDelta,tool=>emit?.('tool',tool))
+      d.observer??=[]
+      if(command!=='/vérifie'&&command!=='/bilan')d.observer.push({role:'user',content:input})
+      d.observer.push(answer)
+    }else{
+      const answer=await debate(d,input,onDelta)
       if(input)d.turns.push({role:'user',content:input})
       d.turns.push({role:'assistant',content:answer})
     }
     db.prepare('INSERT OR REPLACE INTO debates VALUES(?,?,?)').run(id,Date.now(),JSON.stringify(d))
-    send(d)
-  }catch(e){send({error:e.name==='Error'?e.message:'Service indisponible. Réessayez dans un instant.'},502)}
+    if(emit){emit('done',d);res.end()}
+    else send(d)
+  }catch(e){
+    const error=e.name==='Error'?e.message:'Service indisponible. Réessayez dans un instant.'
+    if(emit){emit('error',error);res.end()}
+    else send({error},502)
+  }
   finally{if(id)pending.delete(id)}
 }
 // TLS_CERT and TLS_KEY name PEM files from `tailscale cert`; without them the server speaks plain HTTP for local development
