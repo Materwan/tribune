@@ -42,16 +42,28 @@ The AI opponent does not see fact-checks or reviews in its conversation history.
 The optional systemd user service assumes a Linux server connected to Tailscale, a checkout at `~/political-llm`, and Node.js and Tailscale installed in `/usr/bin`. Adjust the paths if needed.
 
 ```sh
-tailscale ip -4
+tailscale status --json | grep -o '"DNSName": *"[^"]*"' | head -1
 tailscale whois --json "$(tailscale ip -4)"
 cp tribune.service.example tribune.service
 ```
+
+The first command prints the server’s MagicDNS name, such as `"DNSName": "server.tailnet-name.ts.net."`. Use it without the trailing dot. MagicDNS must be enabled in your tailnet. Tribune resolves the name to the server’s Tailscale IPv4 address at startup.
+
+Create a certificate for that name. It requires HTTPS certificates enabled in your tailnet (DNS and HTTPS settings in the admin console). The files go in `~/.config/tribune`, outside the repository. Run this once as root, or run `sudo tailscale set --operator=$USER` once and drop `sudo`.
+
+```sh
+mkdir -p ~/.config/tribune && chmod 700 ~/.config/tribune
+sudo tailscale cert --cert-file ~/.config/tribune/cert.pem --key-file ~/.config/tribune/key.pem server.tailnet-name.ts.net
+sudo chown "$USER" ~/.config/tribune/key.pem
+```
+
+Certificates expire after about 90 days. Run the same command again to renew, then restart the service.
 
 Edit the `Environment` line in `tribune.service`.
 
 | Placeholder | Value |
 | --- | --- |
-| `YOUR_TAILSCALE_IPV4` | The server address printed by `tailscale ip -4` |
+| `YOUR_TAILSCALE_HOSTNAME` | The server’s MagicDNS name, such as `server.tailnet-name.ts.net` |
 | `YOUR_TAILSCALE_USER_ID` | The numeric `Node.User` value for the account allowed to access Tribune |
 
 If the server is tagged, run `tailscale whois --json` with the Tailscale IP of a personal device belonging to the intended account to find its user ID.
@@ -61,9 +73,9 @@ systemctl --user enable --now "$PWD/tribune.service"
 systemctl --user status tribune
 ```
 
-Open `http://<server-tailscale-ip>:8768` from another device on that account. Your tailnet rules must allow traffic to port 8768. To keep the service running after logout, enable lingering with `loginctl enable-linger "$USER"`.
+Open `https://<server-tailscale-name>:8768` from another device on that account. Your tailnet rules must allow traffic to port 8768. To keep the service running after logout, enable lingering with `loginctl enable-linger "$USER"`.
 
-Tribune uses HTTP inside the Tailscale tunnel. It allows requests from the server’s own address and checks other clients with `tailscale whois`. There is no separate application login. Keep the service private. A reverse proxy can change the client address Tribune sees and undermine this check.
+Tribune serves HTTPS with the Tailscale certificate when `TLS_CERT` and `TLS_KEY` are set, as the service file does; without them it serves plain HTTP for local development. It allows requests from the server’s own address and checks other clients with `tailscale whois`. There is no separate application login. Keep the service private. A reverse proxy can change the client address Tribune sees and undermine this check.
 
 ## Data, costs, and limitations
 

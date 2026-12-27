@@ -1,25 +1,28 @@
 import http from 'node:http'
+import https from 'node:https'
 import {DatabaseSync} from 'node:sqlite'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
+import {lookup} from 'node:dns/promises'
 import {models,debate} from './ai.mjs'
 
 process.umask(0o077)
 const run=promisify(execFile)
-const host=process.env.HOST||'127.0.0.1', port=8768
+// HOST may be a Tailscale name (Host header) while binding and self-checks use its IPv4 address
+const host=process.env.HOST||'127.0.0.1', port=8768, address=(await lookup(host,{family:4})).address
 const db=new DatabaseSync(process.env.DB || 'tribune.db')
 db.exec('CREATE TABLE IF NOT EXISTS debates(id TEXT PRIMARY KEY, updated INTEGER, data TEXT)')
 const get=id=>JSON.parse(db.prepare('SELECT data FROM debates WHERE id=?').get(id)?.data||'null')
 const pending=new Set()
 const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript']}
 async function allowed(ip){
-  if(ip===host)return true
+  if(ip===address)return true
   const {stdout}=await run('/usr/bin/tailscale',['whois','--json',ip],{timeout:3000})
   return !!process.env.OWNER && String(JSON.parse(stdout).Node.User)===process.env.OWNER
 }
-http.createServer(async(req,res)=>{
+const handle=async(req,res)=>{
   function send(data,status=200){
     res.writeHead(status,{'Content-Type':'application/json'})
     res.end(JSON.stringify(data))
@@ -73,4 +76,8 @@ http.createServer(async(req,res)=>{
     send(d)
   }catch(e){send({error:e.name==='Error'?e.message:'Service indisponible. Réessayez dans un instant.'},502)}
   finally{if(id)pending.delete(id)}
-}).listen(port,host)
+}
+// TLS_CERT and TLS_KEY name PEM files from `tailscale cert`; without them the server speaks plain HTTP for local development
+const {TLS_CERT,TLS_KEY}=process.env
+const server=TLS_CERT&&TLS_KEY?https.createServer({cert:readFileSync(TLS_CERT),key:readFileSync(TLS_KEY)},handle):http.createServer(handle)
+server.listen(port,address)
