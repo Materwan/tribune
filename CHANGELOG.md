@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0 — 2026-12-28
+
+- Stream debate and observer replies as they are generated.
+- Add an observer conversation for questions, research, sources, fact-checking, and debate reviews, with visible search activity and saved history.
+- Add a collapsible observer tab, a default dark theme with a theme switch, a sticky footer, and a favicon.
+- Fix HTTPS origin validation for debate requests.
+
 ## v0.1.1 — 2026-12-27
 
 - Added optional HTTPS via `TLS_CERT` and `TLS_KEY`. The example systemd service now uses a Tailscale MagicDNS hostname and certificate. Local development defaults to HTTP.
