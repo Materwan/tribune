@@ -33,6 +33,10 @@ There is no automated suite or coverage threshold. For new automated tests, pref
 
 Manually start a debate, reply, run `/vérifie` and `/bilan`, then resume it from **Historique**. Check UI changes at desktop and mobile widths.
 
+## Releases
+
+Before tagging a new version, update `CHANGELOG.md` with the version, release date, and notable changes since the previous tag.
+
 ## Commits and Pull Requests
 
 The initial commit uses an imperative English subject. Follow that pattern, for example `Handle missing Brave Search results`.

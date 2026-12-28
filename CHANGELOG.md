@@ -1,0 +1,15 @@
+# Changelog
+
+## v0.1.1 — 2026-12-27
+
+- Added optional HTTPS via `TLS_CERT` and `TLS_KEY`. The example systemd service now uses a Tailscale MagicDNS hostname and certificate. Local development defaults to HTTP.
+- Improved `/vérifie` to search for evidence that supports and contradicts each claim and label sources by type. The **Confirmé** and **Faux** verdicts now require a cited official or fact-checking source. With insufficient evidence, the verdict is **Introuvable**.
+- Removed the `../llm_api/.env` fallback for the OpenCode Go API key. Set `OPENCODE_API_KEY` in the process environment or the project’s `.env`.
+- Added contributor guidelines and automated tests for fact-check verdicts.
+
+## v0.1 — 2026-12-21
+
+- Released Tribune, a French-language political debate game. Choose a topic and a position for the AI to defend, then challenge its arguments. You can switch OpenCode Go models during a debate.
+- Added `/vérifie` to check factual claims from both sides with Brave Search and `/bilan` to review arguments, weaknesses, and possible fallacies.
+- Added SQLite-backed debate history so players can resume saved debates from authorized devices.
+- Included an optional systemd user service for private access over Tailscale.
