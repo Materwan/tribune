@@ -4,3 +4,4 @@
 *.db*
 tribune.service
 .claude/
+.agents/
