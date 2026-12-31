@@ -60,13 +60,6 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
    - Check the important claims in `/bilan` (rollout step 2).
    - Consider a "confront the AI" option: it receives a "Faux" verdict and must answer it.
 3. **"Guess first" mode** (rollout step 3): I say whether the claim seems true before seeing the verdict. Probably what would train critical thinking the most.
-4. **Loading previews** (Low): show placeholders while something takes time to load.
-   - Decided: the debate history, a resumed debate and the model list (not deletion).
-   - Decided: also fix the cause, so that the history no longer waits for the model catalog (today one `GET /api` returns both, and a catalog refresh can take up to 6 s).
-   - Decided: on failure, a message and a "Réessayer" button, without reloading the page.
-   - Accessibility: announce loading to screen readers; any pulsing respects `prefers-reduced-motion`.
-   - Left for the implementation: the look of the placeholders (show a proposal first).
-   - Depends on: with "Opening to more users", the model list depends on the user's provider and key; loading must cover that change too.
 5. **Small animations** (Low): subtle transitions, about 0.2 to 0.3 s.
    - Decided: the light/dark theme switch, opening and closing the observer panel, and moving between home and debate (not the dialogs or new messages).
    - An animation never delays a click or typing. None with `prefers-reduced-motion`, and no transition when the saved theme is applied on page load.

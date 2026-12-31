@@ -142,6 +142,69 @@ function renderThread(parent,turns,observer=false){
  parent.replaceChildren()
  for(const turn of turns)message(parent,turn,observer)
 }
+function changeLabel(){
+ $('change').innerHTML=icon('box')
+ $('change').append($('model').selectedOptions[0]?.textContent||'Modèle')
+}
+function skeleton(parent,kind){
+ const box=add(parent,'div','')
+ box.setAttribute('aria-hidden','true')
+ const bone=(el,cls='')=>add(el,'div','','bone '+cls)
+ if(kind==='history')for(let i=0;i<2;i++){
+  const row=add(box,'div','','row')
+  const text=add(row,'div','','grow')
+  bone(text)
+  bone(text,'short')
+  bone(row,'square')
+ }
+ else if(kind==='debate')for(const cls of ['title','short','gap','','short'])bone(box,cls)
+ else bone(box,'field')
+}
+// Skeleton while request() runs, then render(data,content); a message and a retry button on failure
+function load(box,kind,label,request,render){
+ box.replaceChildren()
+ const status=add(box,'p','')
+ status.setAttribute('role','status')
+ status.tabIndex=-1
+ const content=add(box,'div','')
+ const run=async()=>{
+  content.replaceChildren()
+  status.className='sr'
+  status.textContent=''
+  skeleton(content,kind)
+  // a live region is only announced if its text changes after it is in the page
+  const announce=setTimeout(()=>status.textContent=label,100)
+  try{
+   const data=await request()
+   status.textContent=''
+   content.replaceChildren()
+   render(data,content)
+  }catch(e){
+   status.className=''
+   status.textContent=e.name==='Error'?e.message:'Chargement impossible.'
+   content.replaceChildren()
+   const retry=add(content,'button','Réessayer','retry')
+   retry.type='button'
+   retry.onclick=()=>{status.focus();run()}
+  }finally{clearTimeout(announce)}
+ }
+ run()
+}
+let catalog
+function loadModels(){
+ return catalog??=api('/models').then(({models})=>{
+  for(const m of models)$('model').add(new Option(m.name,m.id))
+  // a resumed debate keeps its model even when the list arrives after it
+  for(const id of [localStorage.model,current?.model])if(models.some(m=>m.id===id))$('model').value=id
+  $('model-state').replaceChildren()
+  $('modelBox').hidden=false
+  $('start').disabled=false
+  if(current)changeLabel()
+ }).catch(e=>{
+  catalog=undefined
+  throw e
+ })
+}
 function show(d,{debateTop,observerTop}={}){
  current=d
  $('home').hidden=!!d
@@ -149,8 +212,7 @@ function show(d,{debateTop,observerTop}={}){
  document.body.classList.toggle('in-room',!!d)
  if(!d){window.scrollTo(0,0);return}
  if([...$('model').options].some(o=>o.value===d.model))$('model').value=d.model
- $('change').innerHTML=icon('box')
- $('change').append($('model').selectedOptions[0].textContent)
+ changeLabel()
  $('subject').textContent=d.topic
  $('stance').textContent=d.position
  const mainTurns=d.turns.filter(t=>t.role==='user'||t.role==='assistant')
@@ -163,6 +225,7 @@ function show(d,{debateTop,observerTop}={}){
 }
 async function submit(input,observer=false,field){
  if(busy)return
+ if(!$('model').value)return notice('Aucun modèle sélectionné. Ouvrez le choix du modèle.')
  busy=true
  const previous=current
  const command=observer&&(input==='/vérifie'||input==='/bilan')
@@ -256,55 +319,57 @@ $('help').onclick=()=>{
 }
 $('change').onclick=()=>{
  modal('Modèle du débat')
- const select=$('model').cloneNode(true)
- select.removeAttribute('id')
- select.value=$('model').value
- $('body').append(select)
- select.onchange=()=>{
-  $('model').value=select.value
-  localStorage.model=select.value
-  $('change').innerHTML=icon('box')
-  $('change').append(select.selectedOptions[0].textContent)
-  $('modal').close()
+ load(add($('body'),'div',''),'model','Chargement des modèles…',loadModels,(_,content)=>{
+  const select=$('model').cloneNode(true)
+  select.removeAttribute('id')
+  select.value=$('model').value
+  select.setAttribute('aria-label','Modèle OpenCode Go')
+  content.append(select)
+  select.onchange=()=>{
+   $('model').value=select.value
+   localStorage.model=select.value
+   changeLabel()
+   $('modal').close()
+  }
+ })
+}
+function historyList(list,content){
+ if(!list.length)add(content,'p','Vos prochains débats apparaîtront ici.')
+ for(const item of list){
+  const row=add(content,'div','','row')
+  const open=add(row,'button',item.topic,'entry')
+  add(open,'small',new Date(item.updated).toLocaleDateString('fr-FR')+' · '+item.position)
+  const del=add(row,'button','')
+  del.innerHTML=icon('trash')
+  del.setAttribute('aria-label','Supprimer le débat')
+  // the list is replaced while loading, so a second click cannot start another load
+  open.onclick=()=>{
+   const box=content.parentElement
+   $('close').focus()
+   load(box,'debate','Chargement du débat…',()=>api('/'+item.id),d=>{
+    // the dialog was closed or reused while loading
+    if(!$('modal').open||!box.isConnected)return
+    $('modal').close()
+    $('input').value=''
+    $('observer-input').value=''
+    show(d)
+   })
+  }
+  del.onclick=async()=>{
+   if(!confirm('Supprimer définitivement ce débat de tous vos appareils ?'))return
+   try{
+    const d=await api('/'+item.id)
+    await api('',{id:d.id,version:d.turns.length,observerVersion:d.observer?.length||0,remove:true})
+    row.remove()
+    if(d.id===current?.id)$('back').click()
+    if(!content.children.length)add(content,'p','Aucun débat enregistré.')
+   }catch(e){alert(e.message)}
+  }
  }
 }
-$('history').onclick=async()=>{
+$('history').onclick=()=>{
  modal('Historique')
- try{
-  const {list}=await api()
-  if(!list.length)add($('body'),'p','Vos prochains débats apparaîtront ici.')
-  for(const item of list){
-   const row=add($('body'),'div','','row')
-   const open=add(row,'button',item.topic,'entry')
-   add(open,'small',new Date(item.updated).toLocaleDateString('fr-FR')+' · '+item.position)
-   const del=add(row,'button','')
-   del.innerHTML=icon('trash')
-   del.setAttribute('aria-label','Supprimer le débat')
-   open.onclick=async()=>{
-    try{
-     const d=await api('/'+item.id)
-     $('modal').close()
-     $('input').value=''
-     $('observer-input').value=''
-     show(d)
-    }catch(e){alert(e.message)}
-   }
-   del.onclick=async()=>{
-    if(!confirm('Supprimer définitivement ce débat de tous vos appareils ?'))return
-    try{
-     const d=await api('/'+item.id)
-     await api('',{id:d.id,version:d.turns.length,observerVersion:d.observer?.length||0,remove:true})
-     row.remove()
-     if(d.id===current?.id)$('back').click()
-     if(!$('body').children.length)add($('body'),'p','Aucun débat enregistré.')
-    }catch(e){alert(e.message)}
-   }
-  }
- }catch(e){add($('body'),'p',e.message)}
+ load(add($('body'),'div',''),'history','Chargement de l’historique…',()=>api(),({list},content)=>historyList(list,content))
 }
 $('model').onchange=()=>localStorage.model=$('model').value
-try{
- const {models}=await api()
- for(const m of models)$('model').add(new Option(m.name,m.id))
- if(models.some(m=>m.id===localStorage.model))$('model').value=localStorage.model
-}catch{notice('Chargement impossible. Actualisez la page.')}
+load($('model-state'),'model','Chargement des modèles…',loadModels,()=>{})

@@ -47,7 +47,8 @@ const handle=async(req,res)=>{
       res.setHeader('Content-Type',type+'; charset=utf-8')
       return res.end(readFileSync(join(import.meta.dirname,'public',name)))
     }
-    if(path==='/api')return send({models:await models(),list:db.prepare("SELECT id,updated,json_extract(data,'$.topic') topic,json_extract(data,'$.position') position FROM debates ORDER BY updated DESC").all()})
+    if(path==='/api/models')return send({models:await models()})
+    if(path==='/api')return send({list:db.prepare("SELECT id,updated,json_extract(data,'$.topic') topic,json_extract(data,'$.position') position FROM debates ORDER BY updated DESC").all()})
     if(path.startsWith('/api/'))return send(get(path.slice(5)))
     return send({},404)
   }

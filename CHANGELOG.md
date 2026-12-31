@@ -2,6 +2,7 @@
 
 ## v0.3.0 — unreleased
 
+- Show placeholders while the history, a resumed debate and the model list load, with a retry button on failure. The history no longer waits for the model catalog, now served by `GET /api/models`.
 - Add tests for malformed fact-checker replies, unknown verdicts, invalid evidence indices and stale debate versions.
 - Cache Tailscale access checks for 5 seconds, find `.env`, `public/` and the database from the project folder, and add a `PORT` variable.
 

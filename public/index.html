@@ -24,8 +24,9 @@
 <label for="position">Position de l’IA</label>
 <textarea id="position" placeholder="Ex. Défends le passage à quatre jours de travail sans baisse de salaire." required maxlength="1200"></textarea>
 <label for="model">Modèle</label>
-<div id="modelBox"><i data-icon="box"></i><select id="model" required aria-label="Modèle OpenCode Go"></select><i data-icon="down"></i></div>
-<button class="primary" id="start">Lancer le débat<i data-icon="arrow"></i></button>
+<div id="model-state"></div>
+<div id="modelBox" hidden><i data-icon="box"></i><select id="model" required aria-label="Modèle OpenCode Go"></select><i data-icon="down"></i></div>
+<button class="primary" id="start" disabled>Lancer le débat<i data-icon="arrow"></i></button>
 </form>
 </div>
 <aside>

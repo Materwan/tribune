@@ -13,6 +13,7 @@ import child from 'node:child_process'
 import {promisify} from 'node:util'
 import {syncBuiltinESMExports} from 'node:module'
 globalThis.fetch=async url=>{
+  console.error('fetch '+url)
   if(!String(url).endsWith('/chat/completions'))throw Error('no network in tests')
   return Response.json({choices:[{message:{content:'Thèse.'},finish_reason:'stop'}]})
 }
@@ -74,6 +75,16 @@ test('serves the page and rejects a stale debate version',async t=>{
     assert.deepEqual(r,{status:400,data:{error:'Ce débat a changé. Rouvrez-le depuis l’historique.'}})
   }
   assert.equal((await post({id:d.id,input:'Réponse',model:'unknown',version:1})).data.error,'Modèle indisponible.')
+})
+
+test('lists debates without fetching the model catalog',async t=>{
+  const server=await start(t)
+  assert.deepEqual(await (await fetch(server.url+'/api')).json(),{list:[]})
+  await new Promise(resolve=>setTimeout(resolve,100))
+  assert.doesNotMatch(server.log,/v1\/models/)
+  const {models}=await (await fetch(server.url+'/api/models')).json()
+  assert.equal(models[0].id,'deepseek-v4.1-flash')
+  assert.match(server.log,/v1\/models/)
 })
 
 test('caches whois answers but not failures',async t=>{
