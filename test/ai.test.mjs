@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {ask,verify} from '../ai.mjs'
+import {copyFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {ask,observe,verify} from '../ai.mjs'
 
 process.env.OPENCODE_API_KEY='test'
 process.env.BRAVE_API_KEY='test'
@@ -89,4 +92,66 @@ test('invalid evidence indices give Introuvable and no evidence',async t=>{
     assert.equal(check.verdict,'Introuvable',name)
     assert.deepEqual(check.evidence,[],name)
   }
+})
+
+test('rejects a claim extraction without a claims array',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  for(const extract of [{},{claims:'x'}]){
+    stub('https://www.insee.fr/a','Confirmé',{extract})
+    await assert.rejects(run(),/^Error: Analyse illisible/)
+  }
+})
+
+// replies are served to the model calls in order; inputs records what each call received
+function stubBilan(replies,braveOk=true){
+  const seen={inputs:[],searches:0}
+  globalThis.fetch=async (u,options)=>{
+    const json=data=>({ok:true,json:async()=>data})
+    if(String(u).includes('brave')){
+      seen.searches++
+      return braveOk?json({web:{results:[{title:'t',url:'https://blog.example.com/a',description:'extrait'}]}}):{ok:false,status:429}
+    }
+    seen.inputs.push(JSON.parse(options.body).messages.at(-1).content)
+    const reply=replies.shift()
+    const content=typeof reply==='string'?reply:JSON.stringify(reply)
+    if(JSON.parse(options.body).stream)return new Response('data: '+JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})+'\n\n')
+    return json({choices:[{message:{content},finish_reason:'stop'}]})
+  }
+  return seen
+}
+const claim=fact=>({role:'user',fact,query:'q'})
+const debated={model:'m',turns:[{role:'user',content:'x'}],observer:[{role:'check',checks:[{role:'user',fact:'déjà',verdict:'Faux',reason:'r',evidence:[]}]}]}
+
+test('/bilan checks at most two new claims per side and reuses earlier verdicts',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const verdict={verdict:'Confirmé',reason:'r',indices:[0]}
+  const seen=stubBilan([{claims:[claim('déjà'),claim('a'),claim('a'),claim('b'),claim('c')]},verdict,verdict,'Bilan.'])
+  const result=await observe(debated,'/bilan')
+  assert.deepEqual(result.checks.map(c=>[c.fact,c.verdict]),[['a','Introuvable'],['b','Introuvable']])
+  assert.equal(seen.searches,2)
+  assert.equal(result.content,'Bilan.')
+  assert.deepEqual(JSON.parse(seen.inputs.at(-1)).vérifications.map(c=>c.fact),['déjà','a','b'])
+})
+
+test('/bilan is still produced and says so when a search fails',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  stubBilan([{claims:[claim('a')]},'Bilan.'],false)
+  const deltas=[]
+  const result=await observe(debated,'/bilan',delta=>deltas.push(delta))
+  assert.match(result.content,/^La vérification des faits a échoué.*Bilan\.$/s)
+  assert.equal(deltas.join(''),result.content)
+  assert.deepEqual(result.checks,[])
+})
+
+test('/bilan without a Brave key makes no check',async t=>{
+  // a copy outside the project has no .env to read the key from
+  const dir=mkdtempSync(join(tmpdir(),'tribune-'))
+  const key=process.env.BRAVE_API_KEY
+  delete process.env.BRAVE_API_KEY
+  t.after(()=>{globalThis.fetch=realFetch;process.env.BRAVE_API_KEY=key;rmSync(dir,{recursive:true})})
+  copyFileSync(join(import.meta.dirname,'..','ai.mjs'),join(dir,'ai.mjs'))
+  const ai=await import(join(dir,'ai.mjs'))
+  const seen=stubBilan(['Bilan.'])
+  assert.deepEqual(await ai.observe(debated,'/bilan'),{role:'review',content:'Bilan.',checks:[]})
+  assert.equal(seen.inputs.length,1)
 })

@@ -137,6 +137,16 @@ function sourceLink(parent,s){
  link.rel='noopener noreferrer'
  if(kinds[s.kind])add(parent,'small',kinds[s.kind])
 }
+function claim(parent,c){
+ add(parent,'small',c.role==='user'?'Vous':'Adversaire IA')
+ add(parent,'b',c.fact)
+ add(parent,'p',c.verdict+' — '+c.reason,'verdict')
+ for(const s of c.evidence)sourceLink(add(parent,'blockquote',s.text+' '),s)
+}
+function checkList(parent,checks){
+ for(const c of checks)claim(parent,c)
+ add(parent,'small','Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.')
+}
 function message(parent,t,observer=false){
  const block=add(parent,'article','',t.role)
  add(block,'strong',labels[t.role]||(observer?'Observateur':'Adversaire IA'))
@@ -149,16 +159,11 @@ function message(parent,t,observer=false){
     sourceLink(item,source)
    }
   }
+  if(t.checks?.length)checkList(block,t.checks)
   return block
  }
  if(!t.checks.length)add(block,'p','Aucun fait vérifiable identifié dans ce dernier échange.')
- for(const c of t.checks){
-  add(block,'small',c.role==='user'?'Vous':'Adversaire IA')
-  add(block,'b',c.fact)
-  add(block,'p',c.verdict+' — '+c.reason)
-  for(const s of c.evidence)sourceLink(add(block,'blockquote',s.text+' '),s)
- }
- add(block,'small','Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.')
+ checkList(block,t.checks)
  return block
 }
 const compact=matchMedia('(max-width:760px)')
@@ -312,7 +317,7 @@ async function submit(input,observer=false,field){
    debateTop:!observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('debate-scroll').scrollTop,
    observerTop:observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('observer-scroll').scrollTop
   })
-  if(input==='/vérifie'&&observerOpen)thread.lastElementChild.scrollIntoView({block:'start'})
+  if(command&&observerOpen)thread.lastElementChild.scrollIntoView({block:'start'})
  }catch(e){
   show(previous,{debateTop:$('debate-scroll').scrollTop,observerTop:$('observer-scroll').scrollTop})
   notice(e.message)
@@ -359,7 +364,7 @@ $('help').onclick=()=>{
  'Choisissez un sujet et indiquez la position à défendre. Une carte préremplit ces deux champs. Vous pouvez les modifier avant de commencer.',
  'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
  'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
- 'Bilan examine les raisonnements des deux côtés. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
+ 'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
  'Les débats sont enregistrés sur votre serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
  ])add($('body'),'p',text)
 }

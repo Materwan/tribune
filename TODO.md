@@ -50,15 +50,11 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
 - Fact-checker reliability: sources are labelled by domain (official, fact-checking service, other), a second query looks for a refutation, and "Confirmé" and "Faux" are refused without a reliable source. A recognised fact-checking service counts as one, not only a primary source.
 - A verdict is shown only if it cites an existing excerpt.
 - The OpenCode Go key is no longer read from another project.
+- `/bilan` checks up to two new claims per side and reuses earlier verdicts (rollout step 2).
 - Added since v0.1: observer conversation, streaming replies, optional HTTPS.
 
 ### To do (by priority)
 
-1. **Most claims stay unchecked** (Medium)
-   - `/vérifie` only covers the last exchange and one fact per side.
-   - `/bilan` does not receive the earlier fact-checks, so it cannot tell which claims are still unchecked.
-   - Check the important claims in `/bilan` (rollout step 2).
-   - Consider a "confront the AI" option: it receives a "Faux" verdict and must answer it.
 3. **"Guess first" mode** (rollout step 3): I say whether the claim seems true before seeing the verdict. Probably what would train critical thinking the most.
 6. **Language picker** (Low): a button to choose French or English, for the interface, the model's replies and the prompts.
    - Decided: on first visit, follow the browser (French if it is in French, English otherwise).
@@ -70,9 +66,6 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
    - Added: update the French-only rule in `AGENTS.md` and the note at the top of this file.
    - Not decided: the list of reliable English sources, and the subjects of the English cards.
    - Constraints: French text is hard-coded in the pages, scripts and server; `ai.mjs` searches in French and its reliable sources are mostly French and institutional; French verdict labels are stored with debates.
-
-### Open question
-- Should the opponent see "Faux" verdicts? Today it does not. The answer changes point 1.
 
 ## Opening to more users: bring your own AI provider
 

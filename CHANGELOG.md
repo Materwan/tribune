@@ -2,6 +2,8 @@
 
 ## v0.3.0 — unreleased
 
+- `/bilan` now checks up to two important unchecked claims per side across the whole debate, takes earlier verdicts into account, and shows the new checks under the review. If checking fails, the review is still produced and says so. The AI opponent still sees no verdicts.
+- Fix a crash when the fact-checker returns JSON without a list of claims.
 - Add short transitions for the theme switch, the observer panel, and moving between home and debate. Browsers without the View Transitions API, and reduced motion, switch instantly.
 - Show placeholders while the history, a resumed debate and the model list load, with a retry button on failure. The history no longer waits for the model catalog, now served by `GET /api/models`.
 - Add tests for malformed fact-checker replies, unknown verdicts, invalid evidence indices and stale debate versions.

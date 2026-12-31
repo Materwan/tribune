@@ -34,7 +34,7 @@ Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts c
 | Command | Button | What it does |
 | --- | --- | --- |
 | `/vérifie` | **Vérifier** | Checks up to one factual claim from each side of the latest exchange and shows supporting excerpts when available. |
-| `/bilan` | **Bilan** | Reviews both sides’ strongest arguments, weaknesses, and possible fallacies, then flags claims worth checking. |
+| `/bilan` | **Bilan** | Reviews both sides’ strongest arguments, weaknesses, and possible fallacies, then flags claims worth checking. With a Brave key, first checks up to two important unchecked claims from each side of the whole debate and reuses earlier verdicts. |
 
 Debate and observer replies appear as they are generated. The observer shows when it calls Brave Search and links to cited results. Its messages, fact-checks, and reviews are stored with the debate in a separate conversation.
 
@@ -81,7 +81,7 @@ Tribune serves HTTPS with the Tailscale certificate when `TLS_CERT` and `TLS_KEY
 ## Data, costs, and limitations
 
 - **Shared history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. All authorized devices can read and delete debates.
-- **External services.** OpenCode Go processes debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches.
+- **External services.** OpenCode Go processes debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches; a review with checks can use six model calls and eight searches.
 - **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
 - **Models.** The server refreshes the Go catalog hourly and lists Chat Completions models that the provider does not flag as using data for training.
 - **Credentials.** API keys stay on the server. For OpenCode, Tribune checks the process environment, then `.env`. For Brave, the local `.env` takes precedence over the process environment. Changes to key files take effect on the next request.
