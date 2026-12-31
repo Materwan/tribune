@@ -228,6 +228,8 @@ test('English sources match exact hosts and paths, for English debates only',asy
     ['en','https://www.reuters.com/fact-check/a','vérification'],
     ['en','https://evilfactcheck.org/a','autre'],
     ['en','https://reuters.com/fact-checking/a','autre'],
+    ['en','https://apnews.com/article/fact-check-vote-abc123','vérification'],
+    ['en','https://apnews.com/article/election-vote-abc123','autre'],
     ['fr','https://www.cdc.gov/a','autre']
   ]
   for(const [lang,url,kind] of cases){

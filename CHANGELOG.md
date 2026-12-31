@@ -2,6 +2,7 @@
 
 ## v0.3.0 — unreleased
 
+- Count AP fact-check articles (`apnews.com/article/fact-check-…`) as a fact-checking source in English debates.
 - Add a French/English picker in the header. A first visit follows the browser language and the choice is remembered. The idea cards are now global subjects, different in each language.
 - Add English debates: a debate keeps its language for replies, the observer, `/bilan` and fact-checking, which searches in English with added UK and US reliable sources. Server error messages exist in English, and `/check` and `/review` work like `/vérifie` and `/bilan`.
 - Add an optional "guess first" mode (**Deviner avant de voir**) in the observer: answer whether a claim is true before seeing its verdict and sources. Answers are saved with the debate, and unanswered verdicts are withheld from `/bilan` and observer prompts.

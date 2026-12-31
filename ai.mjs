@@ -210,12 +210,15 @@ const official=/(^|\.)(gouv\.fr|insee\.fr|senat\.fr|assemblee-nationale\.fr|cons
 // added for English debates only
 const officialEnglish=/(^|\.)(gov|gov\.uk|parliament\.uk)$/
 const checkersEnglish=[['fullfact.org'],['factcheck.org'],['politifact.com'],['factcheck.afp.com'],['reuters.com','/fact-check'],['apnews.com','/ap-fact-check'],['bbc.com','/news/bbcverify']]
+// AP articles share /article/ with all its news; only the slug marks a fact check
+const apArticle=/^\/article\/(ap-)?fact-check-/
 const under=(value,base,separator)=>value===base||(separator==='.'?value.endsWith('.'+base):value.startsWith(base+'/'))
 function kind(url,lang){
   try{
     const {hostname:h,pathname:p}=new URL(url)
     if(official.test(h)||lang==='en'&&officialEnglish.test(h))return 'primaire'
     if(h==='factuel.afp.com'||/^(www\.)?lemonde\.fr$/.test(h)&&p.startsWith('/les-decodeurs/'))return 'vérification'
+    if(lang==='en'&&h==='apnews.com'&&apArticle.test(p))return 'vérification'
     if(lang==='en'&&checkersEnglish.some(([host,path])=>under(h,host,'.')&&(!path||under(p,path,'/'))))return 'vérification'
   }catch{}
   return 'autre'
