@@ -17,7 +17,7 @@ globalThis.fetch=async (url,options)=>{
   if(String(url).includes('brave'))return Response.json({web:{results:[{title:'t',url:'https://www.insee.fr/a',description:'extrait'}]}})
   if(!String(url).endsWith('/chat/completions'))throw Error('no network in tests')
   const system=JSON.parse(options.body).messages[0].content
-  const content=system.startsWith('Extrais')?'{"claims":[{"role":"assistant","fact":"f","query":"q"}]}':system.startsWith('Vérificateur')?'{"verdict":"Confirmé","reason":"r","indices":[0]}':'Thèse.'
+  const content=/^(Extrais|Extract)/.test(system)?'{"claims":[{"role":"assistant","fact":"f","query":"q"}]}':/^(Vérificateur|Neutral)/.test(system)?'{"verdict":"'+(system.startsWith('Neutral')?'Confirmed':'Confirmé')+'","reason":"r","indices":[0]}':'Thèse.'
   return Response.json({choices:[{message:{content},finish_reason:'stop'}]})
 }
 const seen={}
@@ -137,4 +137,28 @@ test('records one guess per claim, without a model call',async t=>{
   assert.match((await post(body)).data.error,/n’attend plus/)
   assert.equal((await (await fetch(url+'/api/'+id)).json()).observer[0].checks[0].guess,'Vrai')
   assert.doesNotMatch(server.log.slice(logged),/fetch /)
+})
+
+test('keeps each debate’s language, translates errors and accepts English commands',async t=>{
+  const server=await start(t)
+  const {url}=server
+  const post=async body=>{
+    const r=await fetch(url+'/api',{method:'POST',headers:{Origin:url,'Content-Type':'application/json'},body:JSON.stringify(body)})
+    return r.json()
+  }
+  const model='deepseek-v4.1-flash'
+  assert.equal((await post({lang:'en'})).error,'Fields are missing or too long.')
+  assert.equal((await post({lang:'de'})).error,'Champs incomplets ou trop longs.')
+  const d=await post({topic:'Vote',position:'For',lang:'en',model})
+  assert.equal(d.lang,'en')
+  assert.equal((await post({id:d.id,version:1,input:'x',model:'unknown',lang:'en'})).error,'Model unavailable.')
+  // the interface language of a later request does not change the debate's
+  const reviewed=await post({id:d.id,version:1,input:'/review',model,lang:'fr'})
+  assert.equal(reviewed.lang,'en')
+  assert.deepEqual(reviewed.observer.map(turn=>turn.role),['review'])
+  const checked=await post({id:d.id,version:1,input:'/check',model})
+  assert.deepEqual(checked.observer.map(turn=>turn.role),['review','check'])
+  const french=await post({topic:'Vote',position:'Pour',model})
+  const {list}=await (await fetch(url+'/api')).json()
+  assert.deepEqual(Object.fromEntries(list.map(item=>[item.id,item.lang])),{[d.id]:'en',[french.id]:'fr'})
 })

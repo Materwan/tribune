@@ -1,6 +1,6 @@
 # Political debate game with an LLM
 
-> The application itself will be in **French** (interface, prompts and debates).
+> The application itself is in **French or English** (interface, prompts and debates). French is the default; the interface picker is still to do (item 6).
 
 ## Idea
 

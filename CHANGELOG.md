@@ -2,6 +2,7 @@
 
 ## v0.3.0 — unreleased
 
+- Add English debates on the server (the language picker is not in the interface yet): a debate keeps its language for replies, the observer, `/bilan` and fact-checking, which searches in English with added UK and US reliable sources. Server error messages exist in English, and `/check` and `/review` work like `/vérifie` and `/bilan`.
 - Add an optional "guess first" mode (**Deviner avant de voir**) in the observer: answer whether a claim is true before seeing its verdict and sources. Answers are saved with the debate, and unanswered verdicts are withheld from `/bilan` and observer prompts.
 - `/bilan` now checks up to two important unchecked claims per side across the whole debate, takes earlier verdicts into account, and shows the new checks under the review. If checking fails, the review is still produced and says so. The AI opponent still sees no verdicts.
 - Fix a crash when the fact-checker returns JSON without a list of claims.

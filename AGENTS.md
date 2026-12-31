@@ -19,7 +19,7 @@ Use Node.js 22.22 or later. Run commands from the repository root. No package in
 
 Use JavaScript ES modules, camelCase identifiers, single quotes, and no trailing semicolons. Match nearby indentation, typically two spaces on the server and one in browser modules. No formatter or linter is configured.
 
-Write documentation in English. Keep interface text, prompts, and debate responses in French. Keep credentials and provider calls on the server.
+Write documentation in English. The application has two languages, French (default) and English. Prompts, data labels sent to models and replies follow the debate's `lang`; error messages follow the request's `lang`. Add every new user-facing string in both. Keep credentials and provider calls on the server.
 
 ## Testing
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {copyFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {ask,observe,verify} from '../ai.mjs'
+import {ask,debate,observe,verify} from '../ai.mjs'
 
 process.env.OPENCODE_API_KEY='test'
 process.env.BRAVE_API_KEY='test'
@@ -183,4 +183,68 @@ test('guess first marks new checks and keeps unguessed verdicts from the models'
   assert.doesNotMatch(context,/secret|Faux/)
   assert.equal(chat.inputs.length,2)
   assert.equal(d.observer[0].checks[0].verdict,'Faux')
+})
+
+// records model prompts and Brave URLs; every claim gets the same search result and verdict
+function stubEnglish(url,verdict,reply='Answer.'){
+  const seen={system:[],data:[],search:[]}
+  globalThis.fetch=async (u,options)=>{
+    if(String(u).includes('brave')){
+      seen.search.push(new URL(u).searchParams.get('search_lang'))
+      return Response.json({web:{results:[{title:'t',url,description:'excerpt'}]}})
+    }
+    const [{content:system},...messages]=JSON.parse(options.body).messages
+    seen.system.push(system)
+    seen.data.push(messages.map(m=>m.content).join('\n'))
+    const content=/^Extract|^Extrais/.test(system)?'{"claims":[{"role":"assistant","fact":"f","query":"q"}]}':/^Neutral|^Vérificateur/.test(system)?JSON.stringify({verdict,reason:'r',indices:[0]}):system.includes('web queries')?'{"queries":[]}':reply
+    return Response.json({choices:[{message:{content},finish_reason:'stop'}]})
+  }
+  return seen
+}
+
+test('an English debate gets English prompts, labels, search and verdict codes',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const d={model:'m',lang:'en',topic:'Vote',position:'For',turns:[{role:'assistant',content:'x'}]}
+  const seen=stubEnglish('https://www.cdc.gov/a','False')
+  await debate(d,'')
+  assert.match(seen.system[0],/^In English.*political opponent/)
+  assert.equal(seen.data[0],'x\nOpen the debate.')
+  const {checks}=await observe(d,'/vérifie')
+  assert.deepEqual(seen.search,['en'])
+  assert.deepEqual([checks[0].verdict,checks[0].evidence[0].kind],['Faux','primaire'])
+  assert.match(seen.data.at(-1),/"claim":"f".*"kind":"official"/)
+  d.observer=[{role:'check',checks:[{...checks[0],guess:'Vrai'},{...checks[0],fact:'hidden',reason:'secret',guess:null}]}]
+  await observe(d,'question')
+  const context=seen.data.at(-2)
+  assert.match(context,/"topic":"Vote".*"verdict":"False".*"guess":"True".*"fact":"hidden","pending":true/)
+  assert.doesNotMatch(context,/secret|Faux|Confirmé|sujet|enAttente/)
+  assert.doesNotMatch(seen.system.join(),/français|Tu es/)
+})
+
+test('English sources match exact hosts and paths, for English debates only',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const cases=[
+    ['en','https://www.parliament.uk/a','primaire'],
+    ['en','https://www.reuters.com/fact-check/a','vérification'],
+    ['en','https://evilfactcheck.org/a','autre'],
+    ['en','https://reuters.com/fact-checking/a','autre'],
+    ['fr','https://www.cdc.gov/a','autre']
+  ]
+  for(const [lang,url,kind] of cases){
+    stubEnglish(url,lang==='en'?'Debated':'Débattu')
+    const [check]=await verify('m',[{role:'assistant',content:'x'}],undefined,lang)
+    assert.equal(check.evidence[0].kind,kind,url)
+  }
+})
+
+test('the /review warning follows the debate language, French stays the default',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  globalThis.fetch=async (u,options)=>{
+    if(String(u).includes('brave'))return {ok:false,status:429}
+    const system=JSON.parse(options.body).messages[0].content
+    const content=/^Extract|^Extrais/.test(system)?'{"claims":[{"role":"user","fact":"a","query":"q"}]}':'Review.'
+    return Response.json({choices:[{message:{content},finish_reason:'stop'}]})
+  }
+  assert.match((await observe({...debated,lang:'en'},'/bilan')).content,/^Fact-checking failed/)
+  assert.match((await observe(debated,'/bilan')).content,/^La vérification des faits a échoué/)
 })
