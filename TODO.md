@@ -41,43 +41,93 @@ A separate agent that checks the facts and arguments brought by **both sides**, 
 2. Then: check the important claims in `/bilan`.
 3. Optional "guess first" mode: I say whether the claim seems true before seeing the verdict.
 
-## Review of v0.1
+## Status (v0.2.0)
 
-Review of the code (`server.mjs`, `ai.mjs`, `public/app.js`, README, AGENTS.md). Only syntax was checked: no real debate was run, to avoid using quota and sending data. `index.html`, `style.css` and `art.js` were not read in detail.
+Based on reading the code and running `node --test` (4 tests pass). No real debate was run and the interface was not checked in a browser.
 
-**Verdict:** a clean v0.1, faithful to the design above and small (about 350 lines, no dependencies). The main thing to improve is the reliability of the fact-checker verdicts: it is problem #1 of the design, and a verdict can look more certain than it is.
+**Done**
+- All the points of the design: thesis and three arguments at the opening, `/bilan`, `/vérifie` (also without the accent), and a prompt that forbids switching sides.
+- Fact-checker reliability: sources are labelled by domain (official, fact-checking service, other), a second query looks for a refutation, and "Confirmé" and "Faux" are refused without a reliable source. A recognised fact-checking service counts as one, not only a primary source.
+- A verdict is shown only if it cites an existing excerpt.
+- The OpenCode Go key is no longer read from another project.
+- Added since v0.1: observer conversation, streaming replies, optional HTTPS.
 
-**What works**
-- All the points of the design are covered: thesis and three arguments at the opening, `/bilan`, `/vérifie`, and a prompt that forbids switching sides (`ai.mjs:44`).
-- Verdicts are traceable: a verdict is shown only if it cites an existing excerpt, otherwise it becomes "Introuvable" (`ai.mjs:70-73`).
-- The opponent does not see the fact-checks, so it is not influenced by them.
-- Access is well protected: `Host` and `Origin` checks, Tailscale check, CSP, `textContent` rendering, request size limit, version check between devices.
-- Secrets stay out of the repository (`.env`, database and `tribune.service` are git-ignored), and the README is honest about the limits.
+### To do (by priority)
 
-### To fix (by priority)
-
-1. **A verdict can look more reliable than it is** (High)
-   - Problem: a single query, built from the claim itself (`ai.mjs:63`), feeds a judgement on 650-character excerpts (`ai.mjs:58`). The model is only *asked* to prefer primary sources (`ai.mjs:70`); nothing enforces a reliable domain.
-   - Impact: a false but widespread claim can come out "Confirmé" with a blog excerpt, and I remember it as verified.
-   - Fix: classify each source by domain (primary, fact-checking service, other) and display it. Refuse "Confirmé" and "Faux" without a primary source (use something like "not confirmed by a reliable source"). Add a second query looking for the refutation.
-2. **Most claims stay unchecked** (Medium)
-   - Problem: `/vérifie` only covers the last exchange and one fact per side (`ai.mjs:43`). Since the opponent does not see verdicts, it can repeat a refuted fact.
-   - Impact: I may believe a debate was checked when most facts were not.
-   - Fix: make `/bilan` list the unchecked facts (already in its prompt). Consider a "confront the AI" option: it receives a "Faux" verdict and must answer it.
-3. **No tests on the fragile parts** (Medium)
-   - Problem: AGENTS.md states there is no test suite. The parsing of the model's JSON (`ai.mjs:48-52`), verdict validation and the server protections (`pending`, `version`) are never exercised.
-   - Impact: a model change or a format change can break fact-checking silently.
-   - Fix: 3 or 4 `node --test` tests with a stubbed `fetch`: malformed JSON, verdict outside the list, invalid index, stale version.
-4. **OpenCode key read from another project** (Low)
-   - Problem: `ai.mjs:24` falls back to `../llm_api/.env`. The local `.env` has no `OPENCODE_API_KEY`, and that file exists and is group-readable (`-rw-rw-r--`), so the key most likely comes from there.
-   - Impact: the service depends on a folder outside the repository and breaks without a clear message if it moves. A group-readable key is also a risk.
-   - Fix: copy the key into Tribune's own `.env` (already `chmod 600`), remove the fallback line, and `chmod 600` the other file.
+1. **Most claims stay unchecked** (Medium)
+   - `/vérifie` only covers the last exchange and one fact per side.
+   - `/bilan` does not receive the earlier fact-checks, so it cannot tell which claims are still unchecked.
+   - Check the important claims in `/bilan` (rollout step 2).
+   - Consider a "confront the AI" option: it receives a "Faux" verdict and must answer it.
+2. **Tests are partial** (Medium)
+   - Covered: official source kept, unreliable source refused, streaming, cut-off stream.
+   - Missing: malformed JSON, verdict outside the list, invalid index, stale version.
+3. **"Guess first" mode** (rollout step 3): I say whether the claim seems true before seeing the verdict. Probably what would train critical thinking the most.
+4. **Loading previews** (Low): show placeholders while something takes time to load.
+   - Decided: the debate history, a resumed debate and the model list (not deletion).
+   - Decided: also fix the cause, so that the history no longer waits for the model catalog (today one `GET /api` returns both, and a catalog refresh can take up to 6 s).
+   - Decided: on failure, a message and a "Réessayer" button, without reloading the page.
+   - Accessibility: announce loading to screen readers; any pulsing respects `prefers-reduced-motion`.
+   - Left for the implementation: the look of the placeholders (show a proposal first).
+   - Depends on: with "Opening to more users", the model list depends on the user's provider and key; loading must cover that change too.
+5. **Small animations** (Low): subtle transitions, about 0.2 to 0.3 s.
+   - Decided: the light/dark theme switch, opening and closing the observer panel, and moving between home and debate (not the dialogs or new messages).
+   - An animation never delays a click or typing. None with `prefers-reduced-motion`, and no transition when the saved theme is applied on page load.
+   - Constraints: `[hidden]{display:none!important}` makes exit animations harder; on mobile the observer replaces the debate; no dependency (CSS and browser features).
+   - Left for the implementation: the effects (show a proposal first).
+6. **Language picker** (Low): a button to choose French or English, for the interface, the model's replies and the prompts.
+   - Decided: on first visit, follow the browser (French if it is in French, English otherwise).
+   - Decided: each debate keeps its language, including the observer, `/bilan` and fact-checking.
+   - Decided: for an English debate, search in English and add reliable English sources.
+   - Decided: `/check` and `/review` are added next to `/vérifie` and `/bilan`.
+   - Decided: the English idea cards are other subjects, not translations.
+   - Added: server error messages need English too; the owner validates the list of English sources, since it decides which "Confirmé" and "Faux" verdicts are accepted.
+   - Added: update the French-only rule in `AGENTS.md` and the note at the top of this file.
+   - Not decided: the list of reliable English sources, and the subjects of the English cards.
+   - Constraints: French text is hard-coded in the pages, scripts and server; `ai.mjs` searches in French and its reliable sources are mostly French and institutional; French verdict labels are stored with debates.
 
 ### Minor
-- `/verifie` without the accent does not clear the input box (`app.js:107` compares `/vérifie` with what was typed).
-- `tailscale whois` runs on every request (`server.mjs:19`): cache it for a few seconds.
+- `tailscale whois` runs on every request from another device: cache it for a few seconds.
 - `.env`, `public/` and the database paths depend on the launch directory.
 
-### Open questions
-- Should the opponent see "Faux" verdicts? It changes the answer to point 2.
-- The "guess first" mode is still to do: it is probably what would train critical thinking the most.
+### Open question
+- Should the opponent see "Faux" verdicts? Today it does not. The answer changes point 1.
+
+## Opening to more users: bring your own AI provider
+
+Anyone should be able to use Tribune with their own AI account, by picking a provider and giving their API key. Today `ai.mjs` only calls OpenCode Go with a key from the environment or `.env`, and `server.mjs` lets in a single Tailscale account that shares one history.
+
+What the owner decided:
+
+- **Hosting:** self-hosting only, with several people using one instance. No central public site.
+- **Access:** through Tailscale Funnel, open to everyone.
+- **Keys:** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
+- **No Brave key:** the debate and `/bilan` work, fact-checking does not.
+- **Providers:** a list offered on the site. Only the installer can add a free URL, in `.env` (local models included).
+- **History:** stored on the server, with an anonymous identity per browser. No sharing between devices.
+- **Abuse:** caps on debates and requests, and purge of inactive debates.
+- **Existing debates:** permanently deleted, without a backup.
+
+What I corrected or added to the owner's plan:
+
+- **Cookie:** set by the server with `HttpOnly`, `Secure` and `SameSite=Strict`, so page scripts cannot read it. Keys are never stored or logged by the server. It needs HTTPS (or `localhost`).
+- **Access control:** replace it before enabling Funnel. Funnel forwards requests from the machine itself, and `server.mjs` trusts its own address, so visitors would likely be let in as the owner (read from the code, not tested).
+- **Other people's data:** the installer stores strangers' political opinions, which are sensitive data under GDPR. The page must say what is kept and for how long.
+- **Rule to change:** `AGENTS.md`, "Keep credentials and provider calls on the server". Calls stay on the server, keys come from the browser.
+
+Not decided:
+
+- The values of the caps and how long a debate stays before being purged.
+- The list of providers offered.
+- Whether use without Funnel (local, or Tailscale only) stays supported.
+
+Left for the implementation (the owner asked to see a proposal first):
+
+- The design of the key and provider form, and how providers are plugged into `ask()` and `models()`.
+
+What the current design already sets:
+
+- Debates are stored in a `debates` table with no owner column.
+- Funnel only listens on ports 443, 8443 and 10000 and is in beta (checked on 2026-12-31); Tribune uses 8768.
+- Most providers accept the OpenAI "chat/completions" format already used in `ai.mjs`, with some parameter differences. Anthropic presents its compatibility layer as mainly for testing. Check each provider's documentation before coding.
+- "Confirmé" and "Faux" still need a reliable source, whatever the provider.
