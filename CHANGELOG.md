@@ -2,6 +2,7 @@
 
 ## v0.3.0 — unreleased
 
+- Add tests for malformed fact-checker replies, unknown verdicts, invalid evidence indices and stale debate versions.
 - Cache Tailscale access checks for 5 seconds, find `.env`, `public/` and the database from the project folder, and add a `PORT` variable.
 
 ## v0.2.0 — 2026-12-28

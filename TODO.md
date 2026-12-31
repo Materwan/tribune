@@ -59,9 +59,6 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
    - `/bilan` does not receive the earlier fact-checks, so it cannot tell which claims are still unchecked.
    - Check the important claims in `/bilan` (rollout step 2).
    - Consider a "confront the AI" option: it receives a "Faux" verdict and must answer it.
-2. **Tests are partial** (Medium)
-   - Covered: official source kept, unreliable source refused, streaming, cut-off stream.
-   - Missing: malformed JSON, verdict outside the list, invalid index, stale version.
 3. **"Guess first" mode** (rollout step 3): I say whether the claim seems true before seeing the verdict. Probably what would train critical thinking the most.
 4. **Loading previews** (Low): show placeholders while something takes time to load.
    - Decided: the debate history, a resumed debate and the model list (not deletion).
