@@ -2,71 +2,72 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tribune — Débat politique</title>
+<title data-i18n="docTitle">Tribune — Débat politique</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
 </head>
 <body>
 <header><nav>
 <button id="brand"><svg viewBox="0 0 42 38" width="39" fill="currentColor"><path d="M1 3h18v21L7 35l4-11H1zm22 0h18v21L29 35l4-11H23z"/></svg>Tribune</button>
-<button id="history" data-icon="history">Historique</button>
-<button id="theme" type="button" aria-label="Activer le thème clair" title="Changer de thème"></button>
-<button id="help" aria-label="Mode d’emploi" data-icon="help"></button>
+<button id="history" data-icon="history"><span data-i18n="history">Historique</span></button>
+<button id="lang" type="button" lang="en" data-i18n="switchCode" data-i18n-aria-label="switchLabel">EN</button>
+<button id="theme" type="button" aria-label="Activer le thème clair" title="Changer de thème" data-i18n-title="theme"></button>
+<button id="help" aria-label="Mode d’emploi" data-i18n-aria-label="help" data-icon="help"></button>
 </nav></header>
 <main>
 <section id="home">
 <div>
-<h1>Nouveau débat<span>.</span></h1>
-<p class="intro">Choisissez le sujet et la position que l’IA défendra.</p>
+<h1><span data-i18n="newDebate">Nouveau débat</span><span>.</span></h1>
+<p class="intro" data-i18n="intro">Choisissez le sujet et la position que l’IA défendra.</p>
 <form id="setup">
-<label for="topic">Sujet du débat</label>
-<input id="topic" placeholder="Ex. La semaine de quatre jours" required maxlength="250">
-<label for="position">Position de l’IA</label>
-<textarea id="position" placeholder="Ex. Défends le passage à quatre jours de travail sans baisse de salaire." required maxlength="1200"></textarea>
-<label for="model">Modèle</label>
+<label for="topic" data-i18n="topic">Sujet du débat</label>
+<input id="topic" data-i18n-placeholder="topicExample" placeholder="Ex. La semaine de quatre jours" required maxlength="250">
+<label for="position" data-i18n="position">Position de l’IA</label>
+<textarea id="position" data-i18n-placeholder="positionExample" placeholder="Ex. Défends le passage à quatre jours de travail sans baisse de salaire." required maxlength="1200"></textarea>
+<label for="model" data-i18n="model">Modèle</label>
 <div id="model-state"></div>
-<div id="modelBox" hidden><i data-icon="box"></i><select id="model" required aria-label="Modèle OpenCode Go"></select><i data-icon="down"></i></div>
-<button class="primary" id="start" disabled>Lancer le débat<i data-icon="arrow"></i></button>
+<div id="modelBox" hidden><i data-icon="box"></i><select id="model" required data-i18n-aria-label="modelSelect" aria-label="Modèle OpenCode Go"></select><i data-icon="down"></i></div>
+<button class="primary" id="start" disabled><span data-i18n="start">Lancer le débat</span><i data-icon="arrow"></i></button>
 </form>
 </div>
 <aside>
-<div class="row"><h2>Idées de débat</h2><button id="shuffle" title="Autres idées" aria-label="Autres idées" data-icon="refresh"></button></div>
+<div class="row"><h2 data-i18n="ideasTitle">Idées de débat</h2><button id="shuffle" title="Autres idées" aria-label="Autres idées" data-i18n-title="shuffle" data-i18n-aria-label="shuffle" data-icon="refresh"></button></div>
 <div id="cards"></div>
 </aside>
 </section>
 <section id="room" hidden>
 <div class="room-top row">
-<button id="back" data-icon="plus">Nouveau débat</button>
-<button id="toggle-observer" type="button" aria-controls="observer" aria-expanded="false" data-icon="panel">Observateur</button>
+<button id="back" data-icon="plus"><span data-i18n="newDebate">Nouveau débat</span></button>
+<button id="toggle-observer" type="button" aria-controls="observer" aria-expanded="false" data-icon="panel"><span data-i18n="observer">Observateur</span></button>
 </div>
-<div id="debate-scroll" class="transcript" tabindex="0" aria-label="Conversation du débat">
+<div id="debate-scroll" class="transcript" tabindex="0" aria-label="Conversation du débat" data-i18n-aria-label="debateLog">
 <h1 id="subject"></h1><p id="stance"></p><div id="thread"></div>
 </div>
 <form id="reply">
-<textarea id="input" placeholder="Votre argument ou votre question…" aria-label="Votre réponse" maxlength="5000" required></textarea>
-<div class="row"><button type="button" id="change" data-icon="box" title="Changer de modèle"></button><button class="primary" id="send" data-icon="arrow" aria-label="Envoyer au débat"></button></div>
+<textarea id="input" placeholder="Votre argument ou votre question…" aria-label="Votre réponse" data-i18n-aria-label="reply" data-i18n-placeholder="argument" maxlength="5000" required></textarea>
+<div class="row"><button type="button" id="change" data-icon="box" title="Changer de modèle" data-i18n-title="changeModel"></button><button class="primary" id="send" data-icon="arrow" aria-label="Envoyer au débat" data-i18n-aria-label="send"></button></div>
 </form>
 <aside id="observer" aria-labelledby="observer-title" hidden>
 <div class="observer-top">
-<h2 id="observer-title">Observateur</h2>
+<h2 id="observer-title" data-i18n="observer">Observateur</h2>
 <div class="row observer-actions">
-<button type="button" id="check" data-icon="search">Vérifier</button>
-<button type="button" id="review" data-icon="list">Bilan</button>
+<button type="button" id="check" data-icon="search"><span data-i18n="check">Vérifier</span></button>
+<button type="button" id="review" data-icon="list"><span data-i18n="review">Bilan</span></button>
 </div>
-<label class="toggle"><input type="checkbox" id="guess-first"> Deviner avant de voir</label>
+<label class="toggle"><input type="checkbox" id="guess-first"> <span data-i18n="guessFirst">Deviner avant de voir</span></label>
 </div>
-<div id="observer-scroll" class="transcript" tabindex="0" aria-label="Conversation avec l’observateur">
-<p id="observer-empty">Demandez des sources, une vérification ou de l’aide sur le débat.</p>
+<div id="observer-scroll" class="transcript" tabindex="0" aria-label="Conversation avec l’observateur" data-i18n-aria-label="observerLog">
+<p id="observer-empty" data-i18n="observerEmpty">Demandez des sources, une vérification ou de l’aide sur le débat.</p>
 <div id="observer-thread"></div>
 </div>
 <form id="observer-reply">
-<textarea id="observer-input" placeholder="Votre question à l’observateur…" aria-label="Votre question à l’observateur" maxlength="5000" required></textarea>
-<button class="primary" data-icon="arrow" aria-label="Envoyer à l’observateur"></button>
+<textarea id="observer-input" placeholder="Votre question à l’observateur…" aria-label="Votre question à l’observateur" data-i18n-aria-label="questionLabel" data-i18n-placeholder="question" maxlength="5000" required></textarea>
+<button class="primary" data-icon="arrow" aria-label="Envoyer à l’observateur" data-i18n-aria-label="sendObserver"></button>
 </form>
 </aside>
 </section>
 <p id="status" role="status" hidden></p>
 </main>
-<footer><span>Tribune</span> L’IA peut se tromper. Vérifiez les informations importantes.</footer>
-<dialog id="modal"><div class="row"><h2 id="title"></h2><button id="close" data-icon="close" aria-label="Fermer"></button></div><div id="body"></div></dialog>
+<footer><span>Tribune</span><div data-i18n="footer">L’IA peut se tromper. Vérifiez les informations importantes.</div></footer>
+<dialog id="modal"><div class="row"><h2 id="title"></h2><button id="close" data-icon="close" aria-label="Fermer" data-i18n-aria-label="close"></button></div><div id="body"></div></dialog>
 </body></html>

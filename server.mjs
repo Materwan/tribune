@@ -18,7 +18,7 @@ db.exec('CREATE TABLE IF NOT EXISTS debates(id TEXT PRIMARY KEY, updated INTEGER
 const get=id=>JSON.parse(db.prepare('SELECT data FROM debates WHERE id=?').get(id)?.data||'null')
 const pending=new Set()
 const aliases={'/verifie':'/vérifie','/check':'/vérifie','/review':'/bilan'}
-const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon']}
+const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/i18n.js':['i18n.js','text/javascript'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon']}
 const whois=new Map()
 async function allowed(ip){
   if(ip===address)return true

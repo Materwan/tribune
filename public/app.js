@@ -1,5 +1,8 @@
 import {art} from './art.js'
+import {lang,tr,translate,switchLang} from './i18n.js'
 const $=id=>document.getElementById(id)
+translate()
+$('lang').lang=lang==='fr'?'en':'fr'
 const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)')
 let running, missed
 // update() runs a frame later when animated: await the result before reading the page
@@ -36,7 +39,7 @@ function setTheme(name,animate){
  const apply=()=>{
   document.documentElement.dataset.theme=theme
   $('theme').textContent=theme==='dark'?'☀':'☾'
-  $('theme').setAttribute('aria-label',theme==='dark'?'Activer le thème clair':'Activer le thème sombre')
+  $('theme').setAttribute('aria-label',tr(theme==='dark'?'themeLight':'themeDark'))
  }
  if(animate)transition('theme',apply)
  else apply()
@@ -57,17 +60,6 @@ const paths={
 }
 const icon=name=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)))
-const ideas=[
- ['Énergie','Faut-il relancer le nucléaire ?','Défends la construction de nouveaux réacteurs nucléaires en France pour décarboner la production électrique.'],
- ['Institutions','Pour une VIᵉ République ?','Défends une VIᵉ République parlementaire où le pouvoir du président serait réduit.'],
- ['Logement','Faut-il encadrer les loyers ?','Oppose-toi au plafonnement des loyers dans les grandes villes françaises.'],
- ['Économie','Faut-il rétablir l’ISF ?','Défends le rétablissement de l’impôt de solidarité sur la fortune en France.'],
- ['Énergie','Sortir du nucléaire en France ?','Défends une sortie progressive du nucléaire au profit des énergies renouvelables.'],
- ['Institutions','Le vote doit-il être obligatoire ?','Défends le vote obligatoire en France avec reconnaissance du vote blanc.'],
- ['Logement','Construire davantage en ville ?','Défends la densification urbaine pour limiter l’artificialisation des sols.'],
- ['Économie','Un revenu universel pour tous ?','Oppose-toi au versement d’un revenu de base sans condition de ressources.']
-]
-const kinds={primaire:'Source officielle','vérification':'Service de vérification',autre:'Autre source'}
 let page=0, current=null, busy=false, timer
 const add=(parent,tag,text,cls='')=>{
  const el=document.createElement(tag)
@@ -78,9 +70,9 @@ const add=(parent,tag,text,cls='')=>{
 }
 function cards(){
  $('cards').replaceChildren()
- ideas.slice(page,page+4).forEach(([category,topic,position],i)=>{
+ tr('ideas').slice(page,page+4).forEach(([topic,position],i)=>{
   const card=add($('cards'),'button','','card')
-  card.innerHTML=art(i)+'<div class="caption"><div class="row">'+category+icon('up')+'</div><h3>'+topic.replace(' ?', '\u202f?')+'</h3></div>'
+  card.innerHTML=art(i)+'<div class="caption"><div class="row">'+tr('categories')[i]+icon('up')+'</div><h3>'+topic.replace(' ?', '\u202f?')+'</h3></div>'
   card.onclick=()=>{
    $('topic').value=topic
    $('position').value=position
@@ -96,18 +88,20 @@ function notice(text){
  $('status').hidden=!text
  if(text)timer=setTimeout(()=>{$('status').hidden=true},6500)
 }
+// a key lets a message already on screen follow a language switch
+const fail=key=>Object.assign(Error(tr(key)),{key})
 async function api(path='',data){
- const res=await fetch('/api'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const res=await fetch('/api'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,lang})}:{})
  const result=await res.json()
- if(!res.ok)throw Error(result.error||'Accès refusé.')
- if(!result)throw Error('Débat introuvable.')
+ if(!res.ok)throw result.error?Error(result.error):fail('denied')
+ if(!result)throw fail('notFound')
  return result
 }
 async function stream(body,onEvent){
- const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(body)})
+ const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify({...body,lang})})
  if(!res.ok){
   const result=await res.json()
-  throw Error(result.error||'Accès refusé.')
+  throw result.error?Error(result.error):fail('denied')
  }
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
  let buffer=''
@@ -125,34 +119,33 @@ async function stream(body,onEvent){
     onEvent(type,data)
    }
   }
-  throw Error('Connexion interrompue. Rouvrez le débat depuis l’historique avant de réessayer.')
+  throw fail('disconnected')
  }finally{await reader.cancel().catch(()=>{})}
 }
 const plain=text=>text.replace(/\*\*/g,'').replace(/^#+ /gm,'')
-const labels={user:'Vous',review:'Bilan du débat',check:'Vérification des faits'}
 function sourceLink(parent,s){
  const link=add(parent,'a',s.title||s.url)
  link.href=s.url
  link.target='_blank'
  link.rel='noopener noreferrer'
- if(kinds[s.kind])add(parent,'small',kinds[s.kind])
+ if(tr('kinds')[s.kind])add(parent,'small',tr('kinds')[s.kind])
 }
 // a claim awaiting a guess keeps its verdict and sources out of the page
 function claim(parent,c,where){
  const box=add(parent,'div','')
- add(box,'small',c.role==='user'?'Vous':'Adversaire IA')
+ add(box,'small',tr(c.role==='user'?'user':'opponent'))
  add(box,'b',c.fact)
  if(c.guess!==null){
-  const verdict=add(box,'p',c.verdict+' — '+c.reason,'verdict')
-  if(c.guess)verdict.prepend(add(verdict,'small','Votre réponse : '+c.guess))
+  const verdict=add(box,'p',(tr('verdicts')[c.verdict]||c.verdict)+' — '+c.reason,'verdict')
+  if(c.guess)verdict.prepend(add(verdict,'small',tr('yourAnswer',tr('guesses')[c.guess]||c.guess)))
   for(const s of c.evidence)sourceLink(add(box,'blockquote',s.text+' '),s)
   return box
  }
  const group=add(box,'div','','guesses')
  group.setAttribute('role','group')
- group.setAttribute('aria-label','Votre avis sur : '+c.fact)
+ group.setAttribute('aria-label',tr('yourView',c.fact))
  for(const value of ['Vrai','Faux','Je ne sais pas']){
-  const button=add(group,'button',value)
+  const button=add(group,'button',tr('guesses')[value]||value)
   button.type='button'
   button.onclick=()=>guess(box,group,button,{...where,value})
  }
@@ -162,6 +155,8 @@ function claim(parent,c,where){
 async function guess(box,group,button,answer){
  if(busy)return
  busy=true
+ // a language switch would redraw the claim under this request
+ $('lang').disabled=true
  const {id,turns,observer}=current
  for(const b of group.children)b.disabled=true
  notice('')
@@ -181,19 +176,22 @@ async function guess(box,group,button,answer){
   for(const b of group.children)b.disabled=false
   button.focus({preventScroll:true})
   notice(e.message)
- }finally{busy=false}
+ }finally{
+  busy=false
+  $('lang').disabled=false
+ }
 }
 function checkList(parent,turn){
  const list=current.observer?.includes(turn)?'observer':'turns'
  const entry=current[list].indexOf(turn)
  turn.checks.forEach((c,check)=>claim(parent,c,{list,entry,check}))
- add(parent,'small','Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.')
+ add(parent,'small',tr('disclaimer'))
 }
 function message(parent,t,observer=false){
  const block=add(parent,'article','',t.role)
- add(block,'strong',labels[t.role]||(observer?'Observateur':'Adversaire IA'))
+ add(block,'strong',tr({user:'user',review:'reviewTitle',check:'checkTitle'}[t.role]||(observer?'observer':'opponent')))
  if(t.role!=='check'){
-  add(block,'p',plain(t.content))
+  add(block,'p',plain(t.content)).lang=current?.lang||'fr'
   if(t.sources?.length){
    const links=add(block,'ul','','sources')
    for(const source of t.sources){
@@ -204,7 +202,7 @@ function message(parent,t,observer=false){
   if(t.checks?.length)checkList(block,t)
   return block
  }
- if(!t.checks.length)add(block,'p','Aucun fait vérifiable identifié dans ce dernier échange.')
+ if(!t.checks.length)add(block,'p',tr('noFacts'))
  checkList(block,t)
  return block
 }
@@ -230,7 +228,7 @@ function renderThread(parent,turns,observer=false){
 }
 function changeLabel(){
  $('change').innerHTML=icon('box')
- $('change').append($('model').selectedOptions[0]?.textContent||'Modèle')
+ $('change').append($('model').selectedOptions[0]?.textContent||tr('model'))
 }
 function skeleton(parent,kind){
  const box=add(parent,'div','')
@@ -246,8 +244,13 @@ function skeleton(parent,kind){
  else if(kind==='debate')for(const cls of ['title','short','gap','','short'])bone(box,cls)
  else bone(box,'field')
 }
+// translate() rewrites the element on a language switch
+function keyed(el,key){
+ el.dataset.i18n=key
+ el.textContent=tr(key)
+}
 // Skeleton while request() runs, then render(data,content); a message and a retry button on failure
-function load(box,kind,label,request,render){
+function load(box,kind,key,request,render){
  box.replaceChildren()
  const status=add(box,'p','')
  status.setAttribute('role','status')
@@ -256,20 +259,28 @@ function load(box,kind,label,request,render){
  const run=async()=>{
   content.replaceChildren()
   status.className='sr'
+  delete status.dataset.i18n
   status.textContent=''
   skeleton(content,kind)
   // a live region is only announced if its text changes after it is in the page
-  const announce=setTimeout(()=>status.textContent=label,100)
+  const announce=setTimeout(()=>keyed(status,key),100)
   try{
    const data=await request()
+   delete status.dataset.i18n
    status.textContent=''
    content.replaceChildren()
    render(data,content)
   }catch(e){
    status.className=''
-   status.textContent=e.name==='Error'?e.message:'Chargement impossible.'
+   const failure=e.key||(e.name!=='Error'&&'loadFailed')
+   if(failure)keyed(status,failure)
+   else{
+    delete status.dataset.i18n
+    status.textContent=e.message
+   }
    content.replaceChildren()
-   const retry=add(content,'button','Réessayer','retry')
+   const retry=add(content,'button','','retry')
+   keyed(retry,'retry')
    retry.type='button'
    retry.onclick=()=>{status.focus();run()}
   }finally{clearTimeout(announce)}
@@ -318,11 +329,11 @@ function render(d,{debateTop,observerTop}={}){
 }
 async function submit(input,observer=false,field){
  if(busy)return
- if(!$('model').value)return notice('Aucun modèle sélectionné. Ouvrez le choix du modèle.')
+ if(!$('model').value)return notice(tr('noModel'))
  busy=true
  const previous=current
  const command=observer&&(input==='/vérifie'||input==='/bilan')
- const body=current?{id:current.id,version:current.turns.length,observerVersion:current.observer?.length||0,input,channel:observer?'observer':'debate'}:{topic:$('topic').value.trim(),position:$('position').value.trim()}
+ const body=current?{id:current.id,version:current.turns.length,observerVersion:current.observer?.length||0,input,channel:observer?'observer':'debate'}:{topic:$('topic').value.trim(),position:$('position').value.trim(),lang}
  body.model=$('model').value
  body.guessFirst=$('guess-first').checked
  const controls=[...document.querySelectorAll('button:not(#toggle-observer),select,input')].filter(el=>!el.disabled)
@@ -335,9 +346,9 @@ async function submit(input,observer=false,field){
  $('observer-empty').hidden=observer||!!$('observer-thread').childElementCount
  if(input&&!command)message(thread,{role:'user',content:input},observer)
  const answer=message(thread,{role:input==='/bilan'?'review':'assistant',content:''},observer)
- if(input==='/vérifie')answer.querySelector('strong').textContent=labels.check
+ if(input==='/vérifie')answer.querySelector('strong').textContent=tr('checkTitle')
  const content=answer.querySelector('p')
- const status=add(answer,'div',input==='/vérifie'?'Repérage des affirmations…':input==='/bilan'?'Analyse du débat…':observer?'L’observateur prépare sa réponse…':previous?'L’IA prépare sa réponse…':'L’IA prépare son ouverture…','response-status')
+ const status=add(answer,'div',tr(input==='/vérifie'?'finding':input==='/bilan'?'reviewing':observer?'observing':previous?'replying':'opening'),'response-status')
  status.setAttribute('role','status')
  if(previous)scroller.scrollTop=scroller.scrollHeight
  let raw=''
@@ -347,7 +358,7 @@ async function submit(input,observer=false,field){
    if(type==='tool'){
     status.hidden=false
     // a claim search query can hint at the verdict to guess
-    status.textContent=!data.active?'Analyse des résultats…':command&&body.guessFirst?'Recherche Brave…':'Recherche Brave · '+data.query
+    status.textContent=!data.active?tr('analysing'):command&&body.guessFirst?tr('searching'):tr('searchingFor',data.query)
    }
    if(type==='delta'){
     status.hidden=true
@@ -356,7 +367,7 @@ async function submit(input,observer=false,field){
    }
    if(follow)scroller.scrollTop=scroller.scrollHeight
   })
-  if(field&&(field.value.trim()===input||input==='/vérifie'&&field.value.trim()==='/verifie'))field.value=''
+  if(field&&canonical(field.value.trim())===input)field.value=''
   show(d,{
    debateTop:!observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('debate-scroll').scrollTop,
    observerTop:observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('observer-scroll').scrollTop
@@ -371,11 +382,13 @@ async function submit(input,observer=false,field){
  }
 }
 $('setup').onsubmit=e=>{e.preventDefault();submit('')}
+// same aliases as the server: both languages' commands work whatever the interface shows
+const aliases={'/verifie':'/vérifie','/check':'/vérifie','/review':'/bilan'}
+const canonical=value=>Object.hasOwn(aliases,value)?aliases[value]:value
 function bindReply(form,field,observer){
  $(form).onsubmit=e=>{
   e.preventDefault()
-  const value=$(field).value.trim()
-  const input=value==='/verifie'?'/vérifie':value
+  const input=canonical($(field).value.trim())
   if(input)submit(input,observer||input==='/vérifie'||input==='/bilan',$(field))
  }
  $(field).onkeydown=e=>{
@@ -405,23 +418,16 @@ function modal(title){
 }
 $('close').onclick=()=>$('modal').close()
 $('help').onclick=()=>{
- modal('Mode d’emploi')
- for(const text of [
- 'Choisissez un sujet et indiquez la position à défendre. Une carte préremplit ces deux champs. Vous pouvez les modifier avant de commencer.',
- 'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
- 'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
- 'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
- 'Avec « Deviner avant de voir », activé dans l’observateur, répondez Vrai, Faux ou Je ne sais pas pour chaque affirmation vérifiée avant de voir son verdict et ses sources.',
- 'Les débats sont enregistrés sur votre serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
- ])add($('body'),'p',text)
+ modal(tr('help'))
+ for(const text of tr('helpText'))add($('body'),'p',text)
 }
 $('change').onclick=()=>{
- modal('Modèle du débat')
- load(add($('body'),'div',''),'model','Chargement des modèles…',loadModels,(_,content)=>{
+ modal(tr('modelTitle'))
+ load(add($('body'),'div',''),'model','loadingModels',loadModels,(_,content)=>{
   const select=$('model').cloneNode(true)
   select.removeAttribute('id')
   select.value=$('model').value
-  select.setAttribute('aria-label','Modèle OpenCode Go')
+  select.setAttribute('aria-label',tr('modelSelect'))
   content.append(select)
   select.onchange=()=>{
    $('model').value=select.value
@@ -432,19 +438,19 @@ $('change').onclick=()=>{
  })
 }
 function historyList(list,content){
- if(!list.length)add(content,'p','Vos prochains débats apparaîtront ici.')
+ if(!list.length)add(content,'p',tr('noHistory'))
  for(const item of list){
   const row=add(content,'div','','row')
   const open=add(row,'button',item.topic,'entry')
-  add(open,'small',new Date(item.updated).toLocaleDateString('fr-FR')+' · '+item.position)
+  add(open,'small',new Date(item.updated).toLocaleDateString(tr('dateLocale'))+' · '+item.position)
   const del=add(row,'button','')
   del.innerHTML=icon('trash')
-  del.setAttribute('aria-label','Supprimer le débat')
+  del.setAttribute('aria-label',tr('remove'))
   // the list is replaced while loading, so a second click cannot start another load
   open.onclick=()=>{
    const box=content.parentElement
    $('close').focus()
-   load(box,'debate','Chargement du débat…',()=>api('/'+item.id),d=>{
+   load(box,'debate','loadingDebate',()=>api('/'+item.id),d=>{
     // the dialog was closed or reused while loading
     if(!$('modal').open||!box.isConnected)return
     $('modal').close()
@@ -454,20 +460,33 @@ function historyList(list,content){
    })
   }
   del.onclick=async()=>{
-   if(!confirm('Supprimer définitivement ce débat de tous vos appareils ?'))return
+   if(!confirm(tr('confirmRemove')))return
    try{
     const d=await api('/'+item.id)
     await api('',{id:d.id,version:d.turns.length,observerVersion:d.observer?.length||0,remove:true})
     row.remove()
     if(d.id===current?.id)$('back').click()
-    if(!content.children.length)add(content,'p','Aucun débat enregistré.')
+    if(!content.children.length)add(content,'p',tr('noDebates'))
    }catch(e){alert(e.message)}
   }
  }
 }
 $('history').onclick=()=>{
- modal('Historique')
- load(add($('body'),'div',''),'history','Chargement de l’historique…',()=>api(),({list},content)=>historyList(list,content))
+ modal(tr('history'))
+ load(add($('body'),'div',''),'history','loadingHistory',()=>api(),({list},content)=>historyList(list,content))
+}
+$('lang').onclick=()=>{
+ switchLang()
+ $('lang').lang=lang==='fr'?'en':'fr'
+ setTheme(theme)
+ cards()
+ notice('')
+ if(!current)return
+ // redraw in place; render() would otherwise reset a model picked since the last reply
+ const model=$('model').value
+ render(current,{debateTop:$('debate-scroll').scrollTop,observerTop:$('observer-scroll').scrollTop})
+ $('model').value=model
+ changeLabel()
 }
 $('model').onchange=()=>localStorage.model=$('model').value
-load($('model-state'),'model','Chargement des modèles…',loadModels,()=>{})
+load($('model-state'),'model','loadingModels',loadModels,()=>{})

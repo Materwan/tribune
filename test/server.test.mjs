@@ -80,6 +80,20 @@ test('serves the page and rejects a stale debate version',async t=>{
   assert.equal((await post({id:d.id,input:'Réponse',model:'unknown',version:1})).data.error,'Modèle indisponible.')
 })
 
+test('serves the interface strings, complete in both languages',async t=>{
+  const {url}=await start(t)
+  const script=await fetch(url+'/i18n.js')
+  assert.equal(script.status,200)
+  assert.match(script.headers.get('content-type'),/^text\/javascript/)
+  const {dictionary}=await import('../public/i18n.js')
+  assert.deepEqual(Object.keys(dictionary.en),Object.keys(dictionary.fr))
+  assert.equal(dictionary.en.ideas.length,8)
+  const page=await (await fetch(url+'/')).text()
+  const app=await (await fetch(url+'/app.js')).text()
+  const used=[...page.matchAll(/data-i18n(?:-[a-z-]+)?="(\w+)"/g),...app.matchAll(/\btr\('(\w+)'/g)]
+  for(const [,key] of used)assert.ok(key in dictionary.fr,key)
+})
+
 test('lists debates without fetching the model catalog',async t=>{
   const server=await start(t)
   assert.deepEqual(await (await fetch(server.url+'/api')).json(),{list:[]})

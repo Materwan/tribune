@@ -1,6 +1,6 @@
 # Tribune
 
-Tribune is a French-language political debate game. You choose the topic and the position the AI must defend. It opens with a thesis, three arguments, and the values behind them. Your goal is to test the argument, question its assumptions, and spot weaknesses in your own reasoning.
+Tribune is a political debate game in French or English. You choose the topic and the position the AI must defend. It opens with a thesis, three arguments, and the values behind them. Your goal is to test the argument, question its assumptions, and spot weaknesses in your own reasoning.
 
 For example, ask the AI to defend lowering the voting age to 16. Then ask why voting rights should come before legal adulthood. You can check factual claims as you go or pause for a review of both sides.
 
@@ -25,9 +25,11 @@ Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts c
 
 ## How to play
 
+The header button (**EN** / **FR**) switches the interface between French and English. A first visit follows the browser: French if it is set to French, English otherwise. The choice is remembered in the browser. A new debate takes the interface language and keeps it for replies, the observer, checks, and reviews. The names below are the French ones.
+
 1. Enter a topic and the position you want the AI to defend, or select a suggested topic and edit the prefilled fields.
-2. Choose an OpenCode Go model and click **Lancer le débat**. You can switch models during the discussion.
-3. Respond in French. On desktop, press **Enter** to send or **Shift + Enter** to insert a line break.
+2. Choose an OpenCode Go model and click **Lancer le débat** (**Start the debate** in English). You can switch models during the discussion.
+3. Respond in the debate’s language. On desktop, press **Enter** to send or **Shift + Enter** to insert a line break.
 4. Open **Observateur** to ask for information, sources, or help with the debate. On narrow screens the panel takes the place of the debate until you close it.
 5. Open **Historique** to resume the debate and its observer conversation from any authorized device.
 
@@ -84,7 +86,7 @@ Tribune serves HTTPS with the Tailscale certificate when `TLS_CERT` and `TLS_KEY
 
 - **Shared history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. All authorized devices can read and delete debates.
 - **External services.** OpenCode Go processes debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches; a review with checks can use six model calls and eight searches.
-- **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. English debates (supported by the server; the interface cannot create one yet) search in English and also accept as official any `.gov` or `.gov.uk` domain and `parliament.uk`, and as fact-checking services Full Fact, FactCheck.org, PolitiFact, Reuters Fact Check, AP Fact Check, AFP Fact Check and BBC Verify. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
+- **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. English debates search in English and also accept as official any `.gov` or `.gov.uk` domain and `parliament.uk`, and as fact-checking services Full Fact, FactCheck.org, PolitiFact, Reuters Fact Check, AP Fact Check, AFP Fact Check and BBC Verify. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
 - **Models.** The server refreshes the Go catalog hourly and lists Chat Completions models that the provider does not flag as using data for training.
 - **Credentials.** API keys stay on the server. For OpenCode, Tribune checks the process environment, then `.env`. For Brave, the local `.env` takes precedence over the process environment. Changes to key files take effect on the next request.
 

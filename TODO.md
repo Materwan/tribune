@@ -1,6 +1,6 @@
 # Political debate game with an LLM
 
-> The application itself is in **French or English** (interface, prompts and debates). French is the default; the interface picker is still to do (item 6).
+> The application itself is in **French or English** (interface, prompts and debates). A first visit follows the browser language.
 
 ## Idea
 
@@ -52,20 +52,8 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
 - The OpenCode Go key is no longer read from another project.
 - `/bilan` checks up to two new claims per side and reuses earlier verdicts (rollout step 2).
 - Optional "guess first" mode (rollout step 3).
+- French/English picker for the interface, the replies and the prompts.
 - Added since v0.1: observer conversation, streaming replies, optional HTTPS.
-
-### To do (by priority)
-
-6. **Language picker** (Low): a button to choose French or English, for the interface, the model's replies and the prompts.
-   - Decided: on first visit, follow the browser (French if it is in French, English otherwise).
-   - Decided: each debate keeps its language, including the observer, `/bilan` and fact-checking.
-   - Decided: for an English debate, search in English and add reliable English sources.
-   - Decided: `/check` and `/review` are added next to `/vérifie` and `/bilan`.
-   - Decided: the English idea cards are other subjects, not translations.
-   - Added: server error messages need English too; the owner validates the list of English sources, since it decides which "Confirmé" and "Faux" verdicts are accepted.
-   - Added: update the French-only rule in `AGENTS.md` and the note at the top of this file.
-   - Not decided: the list of reliable English sources, and the subjects of the English cards.
-   - Constraints: French text is hard-coded in the pages, scripts and server; `ai.mjs` searches in French and its reliable sources are mostly French and institutional; French verdict labels are stored with debates.
 
 ## Opening to more users: bring your own AI provider
 

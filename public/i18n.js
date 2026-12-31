@@ -1,0 +1,102 @@
+// Interface strings. Debates keep their own language (d.lang); verdict, guess and source kind codes stay French.
+const text={
+ fr:{
+  docTitle:'Tribune — Débat politique',switchCode:'EN',switchLabel:'EN, switch to English',dateLocale:'fr-FR',
+  history:'Historique',theme:'Changer de thème',themeLight:'Activer le thème clair',themeDark:'Activer le thème sombre',help:'Mode d’emploi',
+  newDebate:'Nouveau débat',intro:'Choisissez le sujet et la position que l’IA défendra.',
+  topic:'Sujet du débat',topicExample:'Ex. La semaine de quatre jours',position:'Position de l’IA',positionExample:'Ex. Défends le passage à quatre jours de travail sans baisse de salaire.',
+  model:'Modèle',modelSelect:'Modèle OpenCode Go',start:'Lancer le débat',ideasTitle:'Idées de débat',shuffle:'Autres idées',
+  observer:'Observateur',debateLog:'Conversation du débat',argument:'Votre argument ou votre question…',reply:'Votre réponse',changeModel:'Changer de modèle',send:'Envoyer au débat',
+  check:'Vérifier',review:'Bilan',guessFirst:'Deviner avant de voir',observerLog:'Conversation avec l’observateur',observerEmpty:'Demandez des sources, une vérification ou de l’aide sur le débat.',
+  question:'Votre question à l’observateur…',questionLabel:'Votre question à l’observateur',sendObserver:'Envoyer à l’observateur',footer:'L’IA peut se tromper. Vérifiez les informations importantes.',close:'Fermer',
+  categories:['Énergie','Institutions','Logement','Économie'],
+  // two pages of four, one per category
+  ideas:[
+   ['Faut-il relancer le nucléaire ?','Défends la construction de nouveaux réacteurs nucléaires pour décarboner la production d’électricité.'],
+   ['Le vote doit-il être obligatoire ?','Défends le vote obligatoire avec reconnaissance du vote blanc.'],
+   ['Faut-il encadrer les loyers ?','Oppose-toi au plafonnement des loyers dans les grandes villes.'],
+   ['Un revenu universel pour tous ?','Oppose-toi au versement d’un revenu de base sans condition de ressources.'],
+   ['Faut-il interdire les jets privés ?','Défends l’interdiction des jets privés, sauf pour les urgences médicales.'],
+   ['Voter dès 16 ans ?','Oppose-toi à l’abaissement du droit de vote à 16 ans.'],
+   ['Construire davantage en ville ?','Défends la densification urbaine pour limiter l’artificialisation des sols.'],
+   ['Un impôt mondial sur la fortune ?','Défends un impôt minimal mondial sur les grandes fortunes.']
+  ],
+  kinds:{primaire:'Source officielle','vérification':'Service de vérification',autre:'Autre source'},
+  verdicts:{},guesses:{},
+  user:'Vous',opponent:'Adversaire IA',reviewTitle:'Bilan du débat',checkTitle:'Vérification des faits',
+  yourAnswer:value=>'Votre réponse : '+value,yourView:fact=>'Votre avis sur : '+fact,
+  disclaimer:'Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.',
+  noFacts:'Aucun fait vérifiable identifié dans ce dernier échange.',
+  denied:'Accès refusé.',notFound:'Débat introuvable.',disconnected:'Connexion interrompue. Rouvrez le débat depuis l’historique avant de réessayer.',
+  loadFailed:'Chargement impossible.',retry:'Réessayer',loadingModels:'Chargement des modèles…',loadingDebate:'Chargement du débat…',loadingHistory:'Chargement de l’historique…',
+  noModel:'Aucun modèle sélectionné. Ouvrez le choix du modèle.',
+  finding:'Repérage des affirmations…',reviewing:'Analyse du débat…',observing:'L’observateur prépare sa réponse…',replying:'L’IA prépare sa réponse…',opening:'L’IA prépare son ouverture…',
+  analysing:'Analyse des résultats…',searching:'Recherche Brave…',searchingFor:query=>'Recherche Brave · '+query,
+  modelTitle:'Modèle du débat',noHistory:'Vos prochains débats apparaîtront ici.',noDebates:'Aucun débat enregistré.',
+  remove:'Supprimer le débat',confirmRemove:'Supprimer définitivement ce débat de tous vos appareils ?',
+  helpText:[
+   'Choisissez un sujet et indiquez la position à défendre. Une carte préremplit ces deux champs. Vous pouvez les modifier avant de commencer.',
+   'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
+   'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
+   'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
+   'Avec « Deviner avant de voir », activé dans l’observateur, répondez Vrai, Faux ou Je ne sais pas pour chaque affirmation vérifiée avant de voir son verdict et ses sources.',
+   'Les débats sont enregistrés sur votre serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
+  ]
+ },
+ en:{
+  docTitle:'Tribune — Political debate',switchCode:'FR',switchLabel:'FR, passer en français',dateLocale:'en-GB',
+  history:'History',theme:'Change theme',themeLight:'Switch to light theme',themeDark:'Switch to dark theme',help:'How to play',
+  newDebate:'New debate',intro:'Choose the topic and the position the AI will defend.',
+  topic:'Debate topic',topicExample:'E.g. The four-day week',position:'AI’s position',positionExample:'E.g. Defend moving to a four-day working week with no pay cut.',
+  model:'Model',modelSelect:'OpenCode Go model',start:'Start the debate',ideasTitle:'Debate ideas',shuffle:'More ideas',
+  observer:'Observer',debateLog:'Debate conversation',argument:'Your argument or question…',reply:'Your reply',changeModel:'Change model',send:'Send to the debate',
+  check:'Check',review:'Review',guessFirst:'Guess before seeing',observerLog:'Conversation with the observer',observerEmpty:'Ask for sources, a fact-check or help with the debate.',
+  question:'Your question to the observer…',questionLabel:'Your question to the observer',sendObserver:'Send to the observer',footer:'The AI can be wrong. Check important information.',close:'Close',
+  categories:['Energy','Institutions','Housing','Economy'],
+  ideas:[
+   ['Tax meat for the climate?','Defend a tax on meat to cut greenhouse gas emissions.'],
+   ['Term limits for elected officials?','Defend a limit on the number of terms any elected official can serve.'],
+   ['Limit short-term rentals?','Defend strict limits on short-term rentals in cities that lack housing.'],
+   ['A four-day week?','Defend a four-day working week with no loss of pay.'],
+   ['Tax frequent flyers?','Oppose a tax that rises with each extra flight a person takes.'],
+   ['Should courts overrule parliaments?','Oppose letting courts strike down laws passed by parliament.'],
+   ['Tax empty homes?','Defend a special tax on homes left empty.'],
+   ['Abolish inheritance tax?','Oppose abolishing inheritance tax.']
+  ],
+  kinds:{primaire:'Official source','vérification':'Fact-checking service',autre:'Other source'},
+  verdicts:{Confirmé:'Confirmed',Faux:'False',Trompeur:'Misleading',Débattu:'Debated',Introuvable:'Not found'},
+  guesses:{Vrai:'True',Faux:'False','Je ne sais pas':'I don’t know'},
+  user:'You',opponent:'AI opponent',reviewTitle:'Debate review',checkTitle:'Fact-check',
+  yourAnswer:value=>'Your answer: '+value,yourView:fact=>'Your view on: '+fact,
+  disclaimer:'AI analysis based on Brave Search excerpts. Open the sources to check the context.',
+  noFacts:'No checkable fact found in the latest exchange.',
+  denied:'Access denied.',notFound:'Debate not found.',disconnected:'Connection lost. Reopen the debate from the history before trying again.',
+  loadFailed:'Loading failed.',retry:'Try again',loadingModels:'Loading models…',loadingDebate:'Loading the debate…',loadingHistory:'Loading the history…',
+  noModel:'No model selected. Open the model choice.',
+  finding:'Finding claims…',reviewing:'Analysing the debate…',observing:'The observer is preparing a reply…',replying:'The AI is preparing its reply…',opening:'The AI is preparing its opening…',
+  analysing:'Analysing the results…',searching:'Brave search…',searchingFor:query=>'Brave search · '+query,
+  modelTitle:'Debate model',noHistory:'Your future debates will appear here.',noDebates:'No saved debates.',
+  remove:'Delete the debate',confirmRemove:'Permanently delete this debate from all your devices?',
+  helpText:[
+   'Choose a topic and the position to defend. A card fills in both fields. You can edit them before starting.',
+   'The AI opens the debate. Question its arguments or defend your own view. On a computer, use Shift + Enter for a new line.',
+   'In the observer, Check analyses the latest exchange. An independent checker examines at most one fact from each side using Brave Search excerpts. “Not found” means there is not enough evidence.',
+   'Review examines the reasoning on both sides and checks at most two new facts per side, taking earlier checks into account. You can also ask the observer for information, sources or help.',
+   'With “Guess before seeing”, turned on in the observer, answer True, False or I don’t know for each checked claim before seeing its verdict and sources.',
+   'Debates are saved on your server and sent to OpenCode Go. Search queries are sent to Brave Search. Avoid sensitive data.'
+  ]
+ }
+}
+export const dictionary=text
+// the saved choice, otherwise the browser: French if it is in French, English otherwise
+export let lang=['fr','en'].includes(globalThis.localStorage?.lang)?localStorage.lang:/^fr\b/i.test(navigator.language)?'fr':'en'
+export const tr=(key,arg)=>typeof text[lang][key]==='function'?text[lang][key](arg):text[lang][key]
+export function translate(){
+ document.documentElement.lang=lang
+ for(const el of document.querySelectorAll('[data-i18n]'))el.textContent=tr(el.dataset.i18n)
+ for(const name of ['aria-label','placeholder','title'])for(const el of document.querySelectorAll('[data-i18n-'+name+']'))el.setAttribute(name,tr(el.getAttribute('data-i18n-'+name)))
+}
+export function switchLang(){
+ lang=localStorage.lang=lang==='fr'?'en':'fr'
+ translate()
+}
