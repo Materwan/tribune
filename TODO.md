@@ -51,11 +51,11 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
 - A verdict is shown only if it cites an existing excerpt.
 - The OpenCode Go key is no longer read from another project.
 - `/bilan` checks up to two new claims per side and reuses earlier verdicts (rollout step 2).
+- Optional "guess first" mode (rollout step 3).
 - Added since v0.1: observer conversation, streaming replies, optional HTTPS.
 
 ### To do (by priority)
 
-3. **"Guess first" mode** (rollout step 3): I say whether the claim seems true before seeing the verdict. Probably what would train critical thinking the most.
 6. **Language picker** (Low): a button to choose French or English, for the interface, the model's replies and the prompts.
    - Decided: on first visit, follow the browser (French if it is in French, English otherwise).
    - Decided: each debate keeps its language, including the observer, `/bilan` and fact-checking.

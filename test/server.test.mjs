@@ -12,10 +12,13 @@ const stub=`
 import child from 'node:child_process'
 import {promisify} from 'node:util'
 import {syncBuiltinESMExports} from 'node:module'
-globalThis.fetch=async url=>{
+globalThis.fetch=async (url,options)=>{
   console.error('fetch '+url)
+  if(String(url).includes('brave'))return Response.json({web:{results:[{title:'t',url:'https://www.insee.fr/a',description:'extrait'}]}})
   if(!String(url).endsWith('/chat/completions'))throw Error('no network in tests')
-  return Response.json({choices:[{message:{content:'Thèse.'},finish_reason:'stop'}]})
+  const system=JSON.parse(options.body).messages[0].content
+  const content=system.startsWith('Extrais')?'{"claims":[{"role":"assistant","fact":"f","query":"q"}]}':system.startsWith('Vérificateur')?'{"verdict":"Confirmé","reason":"r","indices":[0]}':'Thèse.'
+  return Response.json({choices:[{message:{content},finish_reason:'stop'}]})
 }
 const seen={}
 child.execFile=()=>{}
@@ -42,7 +45,7 @@ async function start(t){
   const port=await freePort()
   // launched from another directory, with a minimal environment so no real key is inherited
   const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),join(import.meta.dirname,'..','server.mjs')],
-    {cwd:tmpdir(),env:{DB:':memory:',PORT:String(port),OWNER:'1',OPENCODE_API_KEY:'test'},stdio:['ignore','ignore','pipe']})
+    {cwd:tmpdir(),env:{DB:':memory:',PORT:String(port),OWNER:'1',OPENCODE_API_KEY:'test',BRAVE_API_KEY:'test'},stdio:['ignore','ignore','pipe']})
   const server={url:'http://127.0.0.1:'+port,port,log:''}
   child.stderr.on('data',chunk=>server.log+=chunk)
   t.after(async()=>{
@@ -98,4 +101,40 @@ test('caches whois answers but not failures',async t=>{
   assert.deepEqual(stranger,[403,403])
   assert.equal(server.log.match(/whois 127\.0\.0\.2/g).length,2)
   assert.equal(server.log.match(/whois 127\.0\.0\.3/g).length,1)
+})
+
+test('records one guess per claim, without a model call',async t=>{
+  const server=await start(t)
+  const {url}=server
+  const post=async (body,origin=url)=>{
+    const r=await fetch(url+'/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
+    return {status:r.status,data:await r.json()}
+  }
+  const model='deepseek-v4.1-flash'
+  const {data:{id}}=await post({topic:'Vote',position:'Pour',model})
+  const {data:d}=await post({id,version:1,observerVersion:0,input:'/vérifie',guessFirst:true,model})
+  assert.equal(d.observer[0].checks[0].guess,null)
+  const guess={list:'observer',entry:0,check:0,value:'Vrai'}
+  // no model in the request: a guess does not need the catalog
+  const body={id,version:1,observerVersion:1,guess}
+  const logged=server.log.length
+  assert.equal((await post(body,'http://evil.example')).status,403)
+  const refused=[
+    [{...body,version:0},/a changé/],
+    [{...body,observerVersion:0},/a changé/],
+    [{...body,guess:null},/introuvable/],
+    [{...body,guess:{...guess,list:'constructor'}},/introuvable/],
+    [{...body,guess:{...guess,check:'__proto__'}},/introuvable/],
+    [{...body,guess:{...guess,entry:9}},/introuvable/],
+    [{...body,guess:{...guess,value:'Peut-être'}},/invalide/]
+  ]
+  for(const [request,error] of refused){
+    const r=await post(request)
+    assert.equal(r.status,400)
+    assert.match(r.data.error,error)
+  }
+  assert.equal((await post(body)).data.observer[0].checks[0].guess,'Vrai')
+  assert.match((await post(body)).data.error,/n’attend plus/)
+  assert.equal((await (await fetch(url+'/api/'+id)).json()).observer[0].checks[0].guess,'Vrai')
+  assert.doesNotMatch(server.log.slice(logged),/fetch /)
 })

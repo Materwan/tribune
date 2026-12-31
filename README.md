@@ -36,6 +36,8 @@ Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts c
 | `/vérifie` | **Vérifier** | Checks up to one factual claim from each side of the latest exchange and shows supporting excerpts when available. |
 | `/bilan` | **Bilan** | Reviews both sides’ strongest arguments, weaknesses, and possible fallacies, then flags claims worth checking. With a Brave key, first checks up to two important unchecked claims from each side of the whole debate and reuses earlier verdicts. |
 
+Turn on **Deviner avant de voir** in the observer to train your judgement. Claims checked from then on show only the statement and who made it, until you answer **Vrai**, **Faux**, or **Je ne sais pas**. The verdict, reason, and sources then appear next to your answer. Answers are saved with the debate, and claims you have not answered stay hidden, even after reopening it or turning the option off. Their verdicts are not sent to the models used by `/bilan` and the observer. The setting is remembered in the browser.
+
 Debate and observer replies appear as they are generated. The observer shows when it calls Brave Search and links to cited results. Its messages, fact-checks, and reviews are stored with the debate in a separate conversation.
 
 ## Private access with Tailscale

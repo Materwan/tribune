@@ -69,6 +69,16 @@ const handle=async(req,res)=>{
       db.prepare('DELETE FROM debates WHERE id=?').run(d.id)
       return send({})
     }
+    if(body.id && body.guess!==undefined){
+      const {list,entry,check,value}=body.guess||{}
+      const claim=['turns','observer'].includes(list)&&Number.isInteger(entry)&&Number.isInteger(check)?d[list]?.[entry]?.checks?.[check]:undefined
+      if(!claim)return reject('Affirmation introuvable.')
+      if(!['Vrai','Faux','Je ne sais pas'].includes(value))return reject('Réponse invalide.')
+      if(claim.guess!==null)return reject('Cette affirmation n’attend plus de réponse.')
+      claim.guess=value
+      db.prepare('UPDATE debates SET data=?, updated=? WHERE id=?').run(JSON.stringify(d),Date.now(),d.id)
+      return send(d)
+    }
     const input=body.id&&typeof body.input==='string'?body.input.trim():''
     if(!d.topic||!d.position||d.topic.length>250||d.position.length>1200||(body.id&&!input)||input.length>5000)return reject('Champs incomplets ou trop longs.')
     id=d.id
@@ -83,7 +93,7 @@ const handle=async(req,res)=>{
     const onDelta=emit?delta=>emit('delta',delta):undefined
     const command=input==='/verifie'?'/vérifie':input
     if(body.id && (body.channel==='observer'||command==='/vérifie'||command==='/bilan')){
-      const answer=await observe(d,command,onDelta,tool=>emit?.('tool',tool))
+      const answer=await observe(d,command,onDelta,tool=>emit?.('tool',tool),body.guessFirst===true)
       d.observer??=[]
       if(command!=='/vérifie'&&command!=='/bilan')d.observer.push({role:'user',content:input})
       d.observer.push(answer)

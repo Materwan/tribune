@@ -137,14 +137,56 @@ function sourceLink(parent,s){
  link.rel='noopener noreferrer'
  if(kinds[s.kind])add(parent,'small',kinds[s.kind])
 }
-function claim(parent,c){
- add(parent,'small',c.role==='user'?'Vous':'Adversaire IA')
- add(parent,'b',c.fact)
- add(parent,'p',c.verdict+' — '+c.reason,'verdict')
- for(const s of c.evidence)sourceLink(add(parent,'blockquote',s.text+' '),s)
+// a claim awaiting a guess keeps its verdict and sources out of the page
+function claim(parent,c,where){
+ const box=add(parent,'div','')
+ add(box,'small',c.role==='user'?'Vous':'Adversaire IA')
+ add(box,'b',c.fact)
+ if(c.guess!==null){
+  const verdict=add(box,'p',c.verdict+' — '+c.reason,'verdict')
+  if(c.guess)verdict.prepend(add(verdict,'small','Votre réponse : '+c.guess))
+  for(const s of c.evidence)sourceLink(add(box,'blockquote',s.text+' '),s)
+  return box
+ }
+ const group=add(box,'div','','guesses')
+ group.setAttribute('role','group')
+ group.setAttribute('aria-label','Votre avis sur : '+c.fact)
+ for(const value of ['Vrai','Faux','Je ne sais pas']){
+  const button=add(group,'button',value)
+  button.type='button'
+  button.onclick=()=>guess(box,group,button,{...where,value})
+ }
+ return box
 }
-function checkList(parent,checks){
- for(const c of checks)claim(parent,c)
+// only this claim is redrawn, so the panel keeps its scroll position
+async function guess(box,group,button,answer){
+ if(busy)return
+ busy=true
+ const {id,turns,observer}=current
+ for(const b of group.children)b.disabled=true
+ notice('')
+ try{
+  const d=await api('',{id,version:turns.length,observerVersion:observer?.length||0,guess:answer})
+  if(current?.id!==id||!box.isConnected)return
+  current=d
+  const next=claim(box.parentElement,d[answer.list][answer.entry].checks[answer.check])
+  // scroll anchoring would shift the panel when the claim grows
+  const scroller=box.closest('.transcript'), top=scroller.scrollTop
+  box.replaceWith(next)
+  scroller.scrollTop=top
+  const verdict=next.querySelector('.verdict')
+  verdict.tabIndex=-1
+  verdict.focus({preventScroll:true})
+ }catch(e){
+  for(const b of group.children)b.disabled=false
+  button.focus({preventScroll:true})
+  notice(e.message)
+ }finally{busy=false}
+}
+function checkList(parent,turn){
+ const list=current.observer?.includes(turn)?'observer':'turns'
+ const entry=current[list].indexOf(turn)
+ turn.checks.forEach((c,check)=>claim(parent,c,{list,entry,check}))
  add(parent,'small','Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.')
 }
 function message(parent,t,observer=false){
@@ -159,11 +201,11 @@ function message(parent,t,observer=false){
     sourceLink(item,source)
    }
   }
-  if(t.checks?.length)checkList(block,t.checks)
+  if(t.checks?.length)checkList(block,t)
   return block
  }
  if(!t.checks.length)add(block,'p','Aucun fait vérifiable identifié dans ce dernier échange.')
- checkList(block,t.checks)
+ checkList(block,t)
  return block
 }
 const compact=matchMedia('(max-width:760px)')
@@ -282,6 +324,7 @@ async function submit(input,observer=false,field){
  const command=observer&&(input==='/vérifie'||input==='/bilan')
  const body=current?{id:current.id,version:current.turns.length,observerVersion:current.observer?.length||0,input,channel:observer?'observer':'debate'}:{topic:$('topic').value.trim(),position:$('position').value.trim()}
  body.model=$('model').value
+ body.guessFirst=$('guess-first').checked
  const controls=[...document.querySelectorAll('button:not(#toggle-observer),select,input')].filter(el=>!el.disabled)
  controls.forEach(el=>el.disabled=true)
  notice('')
@@ -303,7 +346,8 @@ async function submit(input,observer=false,field){
    const follow=nearEnd(scroller)
    if(type==='tool'){
     status.hidden=false
-    status.textContent=data.active?'Recherche Brave · '+data.query:'Analyse des résultats…'
+    // a claim search query can hint at the verdict to guess
+    status.textContent=!data.active?'Analyse des résultats…':command&&body.guessFirst?'Recherche Brave…':'Recherche Brave · '+data.query
    }
    if(type==='delta'){
     status.hidden=true
@@ -343,6 +387,8 @@ function bindReply(form,field,observer){
 }
 bindReply('reply','input',false)
 bindReply('observer-reply','observer-input',true)
+$('guess-first').checked=localStorage.guessFirst==='1'
+$('guess-first').onchange=()=>localStorage.guessFirst=$('guess-first').checked?'1':''
 $('check').onclick=()=>submit('/vérifie',true)
 $('review').onclick=()=>submit('/bilan',true)
 $('brand').onclick=$('back').onclick=()=>{
@@ -365,6 +411,7 @@ $('help').onclick=()=>{
  'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
  'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
  'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
+ 'Avec « Deviner avant de voir », activé dans l’observateur, répondez Vrai, Faux ou Je ne sais pas pour chaque affirmation vérifiée avant de voir son verdict et ses sources.',
  'Les débats sont enregistrés sur votre serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
  ])add($('body'),'p',text)
 }

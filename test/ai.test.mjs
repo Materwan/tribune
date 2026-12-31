@@ -155,3 +155,32 @@ test('/bilan without a Brave key makes no check',async t=>{
   assert.deepEqual(await ai.observe(debated,'/bilan'),{role:'review',content:'Bilan.',checks:[]})
   assert.equal(seen.inputs.length,1)
 })
+
+test('guess first marks new checks and keeps unguessed verdicts from the models',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  stub('https://www.insee.fr/a','Confirmé')
+  const checked=await observe({model:'m',turns:[{role:'assistant',content:'x'}]},'/vérifie',undefined,undefined,true)
+  assert.equal(checked.checks[0].guess,null)
+
+  const secret=fact=>({role:'user',fact,verdict:'Faux',reason:'secret',evidence:[{url:'https://secret.example',text:'secret'}],guess:null})
+  const d={model:'m',turns:[{role:'user',content:'x'}],observer:[{role:'check',checks:[secret('caché')]}]}
+  const verdict={verdict:'Confirmé',reason:'secret',indices:[0]}
+  const seen=stubBilan([{claims:[claim('nouveau')]},verdict,'Bilan.'])
+  const review=await observe(d,'/bilan',undefined,undefined,true)
+  assert.equal(review.checks[0].guess,null)
+  const sent=JSON.parse(seen.inputs.at(-1))
+  assert.deepEqual(sent.vérifications,['caché','nouveau'].map(fact=>({role:'user',fact,enAttente:true})))
+
+  const chat=stubBilan([{queries:[]},'Réponse.'])
+  let context
+  const stubbed=globalThis.fetch
+  globalThis.fetch=async (u,options)=>{
+    if(!String(u).includes('brave'))context??=JSON.parse(options.body).messages[1].content
+    return stubbed(u,options)
+  }
+  await observe(d,'question')
+  assert.match(context,/caché/)
+  assert.doesNotMatch(context,/secret|Faux/)
+  assert.equal(chat.inputs.length,2)
+  assert.equal(d.observer[0].checks[0].verdict,'Faux')
+})
