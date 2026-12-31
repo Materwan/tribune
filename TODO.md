@@ -60,11 +60,6 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
    - Check the important claims in `/bilan` (rollout step 2).
    - Consider a "confront the AI" option: it receives a "Faux" verdict and must answer it.
 3. **"Guess first" mode** (rollout step 3): I say whether the claim seems true before seeing the verdict. Probably what would train critical thinking the most.
-5. **Small animations** (Low): subtle transitions, about 0.2 to 0.3 s.
-   - Decided: the light/dark theme switch, opening and closing the observer panel, and moving between home and debate (not the dialogs or new messages).
-   - An animation never delays a click or typing. None with `prefers-reduced-motion`, and no transition when the saved theme is applied on page load.
-   - Constraints: `[hidden]{display:none!important}` makes exit animations harder; on mobile the observer replaces the debate; no dependency (CSS and browser features).
-   - Left for the implementation: the effects (show a proposal first).
 6. **Language picker** (Low): a button to choose French or English, for the interface, the model's replies and the prompts.
    - Decided: on first visit, follow the browser (French if it is in French, English otherwise).
    - Decided: each debate keeps its language, including the observer, `/bilan` and fact-checking.

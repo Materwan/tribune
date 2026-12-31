@@ -103,6 +103,23 @@ a{color:var(--blue)}
 .retry{color:var(--blue);text-decoration:underline}
 @keyframes pulse{50%{opacity:.4}}
 @media(prefers-reduced-motion:reduce){.bone{animation:none}}
+::view-transition{pointer-events:none}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.25s}
+[data-transition=view] main{view-transition-name:view}
+[data-transition=view] footer{view-transition-name:footer}
+[data-transition=observer] #observer{view-transition-name:observer}
+::view-transition-group(view){animation:none}
+::view-transition-new(view){animation-name:rise}
+::view-transition-new(observer):only-child{animation-name:slide-in}
+::view-transition-old(observer):only-child{animation-name:slide-out}
+/* the debate column changes width: cross-fading it would show it twice */
+@media(min-width:761px){
+[data-transition=observer]::view-transition-old(root){display:none}
+[data-transition=observer]::view-transition-new(root){animation:none}
+}
+@keyframes rise{from{opacity:0;translate:0 10px}}
+@keyframes slide-in{from{opacity:0;translate:40px 0}}
+@keyframes slide-out{to{opacity:0;translate:40px 0}}
 @media(max-width:950px){
 #home{gap:4%}.caption{padding:12px}#cards{gap:10px}.intro{font-size:15px}
 }

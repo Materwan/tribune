@@ -1,13 +1,48 @@
 import {art} from './art.js'
 const $=id=>document.getElementById(id)
-function setTheme(theme){
- document.documentElement.dataset.theme=theme
- localStorage.theme=theme
- $('theme').textContent=theme==='dark'?'☀':'☾'
- $('theme').setAttribute('aria-label',theme==='dark'?'Activer le thème clair':'Activer le thème sombre')
+const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)')
+let running, missed
+// update() runs a frame later when animated: await the result before reading the page
+function transition(name,update){
+ if(!document.startViewTransition||reducedMotion.matches)return update()
+ const root=document.documentElement
+ const next=running=document.startViewTransition(update)
+ root.dataset.transition=name
+ next.ready.catch(()=>{})
+ next.finished.finally(()=>{
+  if(running!==next)return
+  running=undefined
+  delete root.dataset.transition
+ })
+ return next.updateCallbackDone
+}
+// the snapshot swallows clicks: end the animation and pass the click to what is underneath
+addEventListener('pointerdown',e=>{
+ missed=undefined
+ if(!running||e.button||e.target!==document.documentElement)return
+ running.skipTransition()
+ missed=document.elementFromPoint(e.clientX,e.clientY)?.closest('button,a,input,textarea,select,label')
+},true)
+addEventListener('click',e=>{
+ if(!missed||e.target!==document.documentElement)return
+ const hit=missed
+ missed=undefined
+ hit.focus()
+ hit.click()
+},true)
+let theme
+function setTheme(name,animate){
+ theme=localStorage.theme=name
+ const apply=()=>{
+  document.documentElement.dataset.theme=theme
+  $('theme').textContent=theme==='dark'?'☀':'☾'
+  $('theme').setAttribute('aria-label',theme==='dark'?'Activer le thème clair':'Activer le thème sombre')
+ }
+ if(animate)transition('theme',apply)
+ else apply()
 }
 setTheme(localStorage.theme==='light'?'light':'dark')
-$('theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')
+$('theme').onclick=()=>setTheme(theme==='dark'?'light':'dark',true)
 const paths={
  history:'M3 11a9 9 0 1 1 2 7M3 4v7h6M12 7v5l3 2',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1M12 17h.1',
@@ -128,15 +163,19 @@ function message(parent,t,observer=false){
 }
 const compact=matchMedia('(max-width:760px)')
 let observerOpen=!compact.matches
-function setObserver(open){
+function setObserver(open,animate){
  observerOpen=open
  $('toggle-observer').setAttribute('aria-expanded',open)
- $('observer').hidden=!open
- $('room').classList.toggle('observer-open',open)
+ const apply=()=>{
+  $('observer').hidden=!observerOpen
+  $('room').classList.toggle('observer-open',observerOpen)
+ }
+ if(animate)transition('observer',apply)
+ else apply()
 }
 setObserver(observerOpen)
 compact.addEventListener('change',()=>setObserver(!compact.matches))
-$('toggle-observer').onclick=()=>setObserver(!observerOpen)
+$('toggle-observer').onclick=()=>setObserver(!observerOpen,true)
 const nearEnd=el=>el.scrollHeight-el.scrollTop-el.clientHeight<48
 function renderThread(parent,turns,observer=false){
  parent.replaceChildren()
@@ -205,8 +244,15 @@ function loadModels(){
   throw e
  })
 }
-function show(d,{debateTop,observerTop}={}){
+// animated only between home and debate
+function show(d,scroll){
+ const moved=!!d!==!!current
  current=d
+ // a newer show() replaces a render that is still waiting
+ const update=()=>{if(d===current)render(d,scroll)}
+ return moved?transition('view',update):update()
+}
+function render(d,{debateTop,observerTop}={}){
  $('home').hidden=!!d
  $('room').hidden=!d
  document.body.classList.toggle('in-room',!!d)
@@ -234,7 +280,7 @@ async function submit(input,observer=false,field){
  const controls=[...document.querySelectorAll('button:not(#toggle-observer),select,input')].filter(el=>!el.disabled)
  controls.forEach(el=>el.disabled=true)
  notice('')
- if(!previous)show({...body,turns:[]})
+ if(!previous)await show({...body,turns:[]})
  if(observer)setObserver(true)
  const thread=$(observer?'observer-thread':'thread')
  const scroller=$(observer?'observer-scroll':'debate-scroll')
