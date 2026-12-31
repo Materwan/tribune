@@ -9,8 +9,8 @@ For example, ask the AI to defend lowering the voting age to 16. Then ask why vo
 Use Node.js 22.22 or later and an [OpenCode Go](https://opencode.ai/go) API key. Live fact-checking also requires a [Brave Search API](https://brave.com/search/api/) key. There are no npm dependencies to install.
 
 ```sh
-git clone https://github.com/Materwan/political-llm.git
-cd political-llm
+git clone https://github.com/Materwan/tribune.git
+cd tribune
 cp .env.example .env
 chmod 600 .env
 ```
@@ -44,7 +44,7 @@ Debate and observer replies appear as they are generated. The observer shows whe
 
 ## Private access with Tailscale
 
-The optional systemd user service assumes a Linux server connected to Tailscale, a checkout at `~/political-llm`, and Node.js and Tailscale installed in `/usr/bin`. Adjust the paths if needed.
+The optional systemd user service assumes a Linux server connected to Tailscale, a checkout at `~/tribune`, and Node.js and Tailscale installed in `/usr/bin`. Adjust the paths if needed.
 
 ```sh
 tailscale status --json | grep -o '"DNSName": *"[^"]*"' | head -1
