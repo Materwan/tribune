@@ -41,9 +41,9 @@ A separate agent that checks the facts and arguments brought by **both sides**, 
 2. Then: check the important claims in `/bilan`.
 3. Optional "guess first" mode: I say whether the claim seems true before seeing the verdict.
 
-## Status (v0.2.0)
+## Status (v0.3.0)
 
-Based on reading the code and running `node --test` (4 tests pass). No real debate was run and the interface was not checked in a browser.
+`node --test` passes (22 tests). Real debates in French and English were run in Chromium. Firefox, Safari, a real phone and a screen reader were not tried.
 
 **Done**
 - All the points of the design: thesis and three arguments at the opening, `/bilan`, `/vérifie` (also without the accent), and a prompt that forbids switching sides.

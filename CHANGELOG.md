@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.0 — unreleased
+## v0.3.0 — 2026-12-31
 
 - Count AP fact-check articles (`apnews.com/article/fact-check-…`) as a fact-checking source in English debates.
 - Add a French/English picker in the header. A first visit follows the browser language and the choice is remembered. The idea cards are now global subjects, different in each language.
