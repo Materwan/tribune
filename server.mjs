@@ -5,22 +5,30 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
+import {join} from 'node:path'
 import {lookup} from 'node:dns/promises'
 import {models,debate,observe} from './ai.mjs'
 
 process.umask(0o077)
 const run=promisify(execFile)
 // HOST may be a Tailscale name (Host header) while binding and self-checks use its IPv4 address
-const host=process.env.HOST||'127.0.0.1', port=8768, address=(await lookup(host,{family:4})).address
-const db=new DatabaseSync(process.env.DB || 'tribune.db')
+const host=process.env.HOST||'127.0.0.1', port=Number(process.env.PORT)||8768, address=(await lookup(host,{family:4})).address
+const db=new DatabaseSync(process.env.DB || join(import.meta.dirname,'tribune.db'))
 db.exec('CREATE TABLE IF NOT EXISTS debates(id TEXT PRIMARY KEY, updated INTEGER, data TEXT)')
 const get=id=>JSON.parse(db.prepare('SELECT data FROM debates WHERE id=?').get(id)?.data||'null')
 const pending=new Set()
 const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon']}
+const whois=new Map()
 async function allowed(ip){
   if(ip===address)return true
+  const hit=whois.get(ip)
+  if(hit && performance.now()<hit.expires)return hit.ok
   const {stdout}=await run('/usr/bin/tailscale',['whois','--json',ip],{timeout:3000})
-  return !!process.env.OWNER && String(JSON.parse(stdout).Node.User)===process.env.OWNER
+  const ok=!!process.env.OWNER && String(JSON.parse(stdout).Node.User)===process.env.OWNER
+  // only answers are cached: a failed whois throws above and is retried
+  if(whois.size>=100)whois.clear()
+  whois.set(ip,{ok,expires:performance.now()+5000})
+  return ok
 }
 const handle=async(req,res)=>{
   function send(data,status=200){
@@ -37,7 +45,7 @@ const handle=async(req,res)=>{
     if(Object.hasOwn(files,path)){
       const [name,type]=files[path]
       res.setHeader('Content-Type',type+'; charset=utf-8')
-      return res.end(readFileSync('public/'+name))
+      return res.end(readFileSync(join(import.meta.dirname,'public',name)))
     }
     if(path==='/api')return send({models:await models(),list:db.prepare("SELECT id,updated,json_extract(data,'$.topic') topic,json_extract(data,'$.position') position FROM debates ORDER BY updated DESC").all()})
     if(path.startsWith('/api/'))return send(get(path.slice(5)))

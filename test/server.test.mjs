@@ -1,0 +1,90 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import net from 'node:net'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+
+// Runs inside the server process: no request leaves it and the real tailscale is never called
+const stub=`
+import child from 'node:child_process'
+import {promisify} from 'node:util'
+import {syncBuiltinESMExports} from 'node:module'
+globalThis.fetch=async url=>{
+  if(!String(url).endsWith('/chat/completions'))throw Error('no network in tests')
+  return Response.json({choices:[{message:{content:'Thèse.'},finish_reason:'stop'}]})
+}
+const seen={}
+child.execFile=()=>{}
+child.execFile[promisify.custom]=async(file,args)=>{
+  const ip=args.at(-1)
+  seen[ip]=(seen[ip]||0)+1
+  console.error('whois '+ip)
+  if(ip==='127.0.0.2'&&seen[ip]===1)throw Error('whois failed')
+  return {stdout:JSON.stringify({Node:{User:ip==='127.0.0.2'?1:2}})}
+}
+syncBuiltinESMExports()
+`
+
+async function freePort(){
+  const probe=net.createServer().listen(0,'127.0.0.1')
+  await once(probe,'listening')
+  const {port}=probe.address()
+  probe.close()
+  await once(probe,'close')
+  return port
+}
+
+async function start(t){
+  const port=await freePort()
+  // launched from another directory, with a minimal environment so no real key is inherited
+  const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),join(import.meta.dirname,'..','server.mjs')],
+    {cwd:tmpdir(),env:{DB:':memory:',PORT:String(port),OWNER:'1',OPENCODE_API_KEY:'test'},stdio:['ignore','ignore','pipe']})
+  const server={url:'http://127.0.0.1:'+port,port,log:''}
+  child.stderr.on('data',chunk=>server.log+=chunk)
+  t.after(async()=>{
+    if(child.exitCode!==null||child.signalCode)return
+    child.kill()
+    await once(child,'exit')
+  })
+  for(let i=0;i<100;i++){
+    try{await fetch(server.url+'/');return server}
+    catch{await new Promise(resolve=>setTimeout(resolve,50))}
+  }
+  throw Error('server did not start: '+server.log)
+}
+
+test('serves the page and rejects a stale debate version',async t=>{
+  const {url}=await start(t)
+  const page=await fetch(url+'/')
+  assert.equal(page.status,200)
+  assert.match(await page.text(),/<html/i)
+  const post=async body=>{
+    const r=await fetch(url+'/api',{method:'POST',headers:{Origin:url,'Content-Type':'application/json'},body:JSON.stringify(body)})
+    return {status:r.status,data:await r.json()}
+  }
+  const model='deepseek-v4.1-flash'
+  const {data:d}=await post({topic:'Vote',position:'Pour',model})
+  assert.equal(d.turns.length,1)
+  // the unknown model shows the version check still runs before the model catalog
+  for(const stale of [{version:0},{version:1,observerVersion:1}]){
+    const r=await post({id:d.id,input:'Réponse',model:'unknown',...stale})
+    assert.deepEqual(r,{status:400,data:{error:'Ce débat a changé. Rouvrez-le depuis l’historique.'}})
+  }
+  assert.equal((await post({id:d.id,input:'Réponse',model:'unknown',version:1})).data.error,'Modèle indisponible.')
+})
+
+test('caches whois answers but not failures',async t=>{
+  const server=await start(t)
+  const status=localAddress=>new Promise((resolve,reject)=>{
+    http.get(server.url+'/',{localAddress,agent:false},r=>{r.resume();resolve(r.statusCode)}).on('error',reject)
+  })
+  const owner=[await status('127.0.0.2'),await status('127.0.0.2'),await status('127.0.0.2')]
+  assert.deepEqual(owner,[403,200,200])
+  const stranger=[await status('127.0.0.3'),await status('127.0.0.3')]
+  assert.deepEqual(stranger,[403,403])
+  assert.equal(server.log.match(/whois 127\.0\.0\.2/g).length,2)
+  assert.equal(server.log.match(/whois 127\.0\.0\.3/g).length,1)
+})

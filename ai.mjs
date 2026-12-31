@@ -1,9 +1,10 @@
 import {readFileSync} from 'node:fs'
 import {parseEnv} from 'node:util'
 import {randomUUID} from 'node:crypto'
+import {join} from 'node:path'
 
-function config(file){
-  try {return parseEnv(readFileSync(file,'utf8'))}
+function config(){
+  try {return parseEnv(readFileSync(join(import.meta.dirname,'.env'),'utf8'))}
   catch(e){if(e.code==='ENOENT') return {}; throw e}
 }
 const go='https://opencode.ai/inference/go'
@@ -21,7 +22,7 @@ export async function models(){
   return catalog
 }
 export async function ask(model,system,messages,session=randomUUID(),onDelta){
-  const key=process.env.OPENCODE_API_KEY || config('.env').OPENCODE_API_KEY
+  const key=process.env.OPENCODE_API_KEY || config().OPENCODE_API_KEY
   if(!key) throw Error('Clé OpenCode Go manquante.')
   const r=await fetch(go+'/openai/v1/chat/completions',{
     method:'POST',signal:AbortSignal.timeout(150000),
@@ -110,7 +111,7 @@ function kind(url){
   return 'autre'
 }
 let last=0
-const braveKey=()=>config('.env').BRAVE_API_KEY || process.env.BRAVE_API_KEY
+const braveKey=()=>config().BRAVE_API_KEY || process.env.BRAVE_API_KEY
 async function search(key,q,onTool){
   const now=Date.now()
   last=Math.max(now,last+1100)

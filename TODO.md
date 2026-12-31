@@ -86,10 +86,6 @@ Based on reading the code and running `node --test` (4 tests pass). No real deba
    - Not decided: the list of reliable English sources, and the subjects of the English cards.
    - Constraints: French text is hard-coded in the pages, scripts and server; `ai.mjs` searches in French and its reliable sources are mostly French and institutional; French verdict labels are stored with debates.
 
-### Minor
-- `tailscale whois` runs on every request from another device: cache it for a few seconds.
-- `.env`, `public/` and the database paths depend on the launch directory.
-
 ### Open question
 - Should the opponent see "Faux" verdicts? Today it does not. The answer changes point 1.
 

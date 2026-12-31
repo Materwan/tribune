@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.0 — unreleased
+
+- Cache Tailscale access checks for 5 seconds, find `.env`, `public/` and the database from the project folder, and add a `PORT` variable.
+
 ## v0.2.0 — 2026-12-28
 
 - Stream debate and observer replies as they are generated.

@@ -15,13 +15,13 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Set `OPENCODE_API_KEY` in `.env`. Add `BRAVE_API_KEY` to enable fact-checking. Start the server from the project directory.
+Set `OPENCODE_API_KEY` in `.env`. Add `BRAVE_API_KEY` to enable fact-checking. Start the server.
 
 ```sh
 node server.mjs
 ```
 
-Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts connections only from your computer.
+Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts connections only from your computer. Set the `PORT` environment variable to use another port.
 
 ## How to play
 
