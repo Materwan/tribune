@@ -99,6 +99,39 @@ Each browser is identified by a cookie that lasts 30 days from its last use. The
 
 When a proxy serves the site under another address, set `PUBLIC_URL` to the address visitors open, such as `https://server.tailnet-name.ts.net`. Tribune then accepts only that host and origin.
 
+## Public access with Tailscale Funnel
+
+[Funnel](https://tailscale.com/kb/1223/funnel) opens Tribune to anyone on the internet, without a Tailscale account. Read [Data, costs, and limitations](#data-costs-and-limitations) first: you will store strangers’ debates. Expect automated scans within minutes of publishing.
+
+Give Tribune its own Tailscale device, in a container. It gets its own address, such as `https://tribune.tailnet-name.ts.net`, and the server’s other services keep theirs. Above all, browsers send Tribune’s cookies, users’ keys included, to every service on the same hostname, whatever its port: with its own hostname, only Tribune receives them.
+
+1. Start the device with Docker, then open the link it prints to add it to your tailnet.
+
+   ```sh
+   docker run -d --name tribune-tailscale --restart always --network host -v tribune-tailscale:/var/lib/tailscale --entrypoint tailscaled docker.io/tailscale/tailscale:stable --tun=userspace-networking --statedir=/var/lib/tailscale --socket=/var/run/tailscale/tailscaled.sock
+   docker exec tribune-tailscale tailscale up --hostname=tribune
+   ```
+
+2. In the Tailscale admin console, note the device’s full name and disable its key expiry, otherwise the site goes offline when the key expires. HTTPS certificates must be enabled, and your tailnet policy must allow Funnel for the device.
+
+3. Set up the service as in the previous section, without the certificate. In `tribune.service`, replace the `Environment` line with the address visitors will open. Tribune then listens on `127.0.0.1` only, and Funnel handles HTTPS.
+
+   ```ini
+   Environment=PUBLIC_URL=https://tribune.tailnet-name.ts.net
+   ```
+
+4. Start the service, then publish it.
+
+   ```sh
+   docker exec tribune-tailscale tailscale funnel --bg --https=443 http://127.0.0.1:8768
+   ```
+
+Open the address from a device outside your tailnet, such as a phone on mobile data. Public DNS can take several minutes to know a new name. The same address also works inside your tailnet. To close both:
+
+```sh
+docker exec tribune-tailscale tailscale funnel --https=443 off
+```
+
 ## Data, costs, and limitations
 
 - **Private history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. Each browser can read and delete only its own debates; clearing its cookies loses access to them. There is no sharing between devices. Whoever runs the server can read the database.

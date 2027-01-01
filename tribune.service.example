@@ -3,6 +3,7 @@ Description=Tribune – débat politique
 
 [Service]
 WorkingDirectory=%h/tribune
+# Private access. For Funnel, use Environment=PUBLIC_URL=https://YOUR_PUBLIC_HOSTNAME instead
 Environment=HOST=YOUR_TAILSCALE_HOSTNAME TLS_CERT=%h/.config/tribune/cert.pem TLS_KEY=%h/.config/tribune/key.pem
 ExecStart=/usr/bin/node server.mjs
 Restart=always
