@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Empty the message box as soon as a message is sent, and give the text back if the reply fails.
 - Explain in the README how to open Tribune to the internet with Tailscale Funnel, on a Tailscale device of its own.
 - Add fixed caps: 30 saved debates, 60 AI requests an hour and one at a time per browser; 2,000 debates and 10 AI requests at once on the server; 120 AI requests and 120 model lists an hour and 3 AI requests at once per IP address, kept in memory only.
 - **Debates with no reply or guess for 30 days are now permanently deleted**, including older ones at the first start.

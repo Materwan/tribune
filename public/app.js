@@ -451,6 +451,8 @@ async function submit(input,observer=false,field){
  if(!$('model').value)return notice(tr('noModel'))
  busy=true
  const previous=current
+ const sent=field?.value
+ if(field)field.value=''
  const command=observer&&(input==='/vérifie'||input==='/bilan')
  const body=current?{id:current.id,version:current.turns.length,observerVersion:current.observer?.length||0,input,channel:observer?'observer':'debate'}:{topic:$('topic').value.trim(),position:$('position').value.trim(),lang}
  body.model=$('model').value
@@ -486,7 +488,6 @@ async function submit(input,observer=false,field){
    }
    if(follow)scroller.scrollTop=scroller.scrollHeight
   })
-  if(field&&canonical(field.value.trim())===input)field.value=''
   show(d,{
    debateTop:!observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('debate-scroll').scrollTop,
    observerTop:observer&&nearEnd(scroller)?Number.MAX_SAFE_INTEGER:$('observer-scroll').scrollTop
@@ -494,6 +495,8 @@ async function submit(input,observer=false,field){
   if(command&&observerOpen)thread.lastElementChild.scrollIntoView({block:'start'})
  }catch(e){
   show(previous,{debateTop:$('debate-scroll').scrollTop,observerTop:$('observer-scroll').scrollTop})
+  // give the message back, before anything typed meanwhile
+  if(sent)field.value=[sent,field.value].filter(Boolean).join('\n')
   notice(e.message)
  }finally{
   busy=false
