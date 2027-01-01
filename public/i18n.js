@@ -33,14 +33,14 @@ const text={
   finding:'Repérage des affirmations…',reviewing:'Analyse du débat…',observing:'L’observateur prépare sa réponse…',replying:'L’IA prépare sa réponse…',opening:'L’IA prépare son ouverture…',
   analysing:'Analyse des résultats…',searching:'Recherche Brave…',searchingFor:query=>'Recherche Brave · '+query,
   modelTitle:'Modèle du débat',noHistory:'Vos prochains débats apparaîtront ici.',noDebates:'Aucun débat enregistré.',
-  remove:'Supprimer le débat',confirmRemove:'Supprimer définitivement ce débat de tous vos appareils ?',
+  remove:'Supprimer le débat',confirmRemove:'Supprimer définitivement ce débat ?',
   helpText:[
    'Choisissez un sujet et indiquez la position à défendre. Une carte préremplit ces deux champs. Vous pouvez les modifier avant de commencer.',
    'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
    'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
    'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
    'Avec « Deviner avant de voir », activé dans l’observateur, répondez Vrai, Faux ou Je ne sais pas pour chaque affirmation vérifiée avant de voir son verdict et ses sources.',
-   'Les débats sont enregistrés sur votre serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
+   'Les débats sont enregistrés sur le serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
   ]
  },
  en:{
@@ -76,14 +76,14 @@ const text={
   finding:'Finding claims…',reviewing:'Analysing the debate…',observing:'The observer is preparing a reply…',replying:'The AI is preparing its reply…',opening:'The AI is preparing its opening…',
   analysing:'Analysing the results…',searching:'Brave search…',searchingFor:query=>'Brave search · '+query,
   modelTitle:'Debate model',noHistory:'Your future debates will appear here.',noDebates:'No saved debates.',
-  remove:'Delete the debate',confirmRemove:'Permanently delete this debate from all your devices?',
+  remove:'Delete the debate',confirmRemove:'Permanently delete this debate?',
   helpText:[
    'Choose a topic and the position to defend. A card fills in both fields. You can edit them before starting.',
    'The AI opens the debate. Question its arguments or defend your own view. On a computer, use Shift + Enter for a new line.',
    'In the observer, Check analyses the latest exchange. An independent checker examines at most one fact from each side using Brave Search excerpts. “Not found” means there is not enough evidence.',
    'Review examines the reasoning on both sides and checks at most two new facts per side, taking earlier checks into account. You can also ask the observer for information, sources or help.',
    'With “Guess before seeing”, turned on in the observer, answer True, False or I don’t know for each checked claim before seeing its verdict and sources.',
-   'Debates are saved on your server and sent to OpenCode Go. Search queries are sent to Brave Search. Avoid sensitive data.'
+   'Debates are saved on the server and sent to OpenCode Go. Search queries are sent to Brave Search. Avoid sensitive data.'
   ]
  }
 }

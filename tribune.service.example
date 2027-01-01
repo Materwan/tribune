@@ -3,7 +3,7 @@ Description=Tribune – débat politique
 
 [Service]
 WorkingDirectory=%h/tribune
-Environment=HOST=YOUR_TAILSCALE_HOSTNAME OWNER=YOUR_TAILSCALE_USER_ID TLS_CERT=%h/.config/tribune/cert.pem TLS_KEY=%h/.config/tribune/key.pem
+Environment=HOST=YOUR_TAILSCALE_HOSTNAME TLS_CERT=%h/.config/tribune/cert.pem TLS_KEY=%h/.config/tribune/key.pem
 ExecStart=/usr/bin/node server.mjs
 Restart=always
 RestartSec=10

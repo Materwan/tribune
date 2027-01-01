@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking: all saved debates are permanently deleted** at the first start after upgrading, without a backup. They were shared by everyone and belong to no browser.
+- Give each browser its own private history, identified by an `HttpOnly`, `Secure`, `SameSite=Strict` cookie that lasts 30 days from its last use. The database stores only a hash of it.
+- **Breaking:** remove the single-account Tailscale check and the `OWNER` variable. Anyone who can reach the port can use Tribune.
+- Add a `PUBLIC_URL` variable for serving the site behind a proxy such as Tailscale Funnel.
+
 ## v0.3.0 — 2026-12-31
 
 - Count AP fact-check articles (`apnews.com/article/fact-check-…`) as a fact-checking source in English debates.

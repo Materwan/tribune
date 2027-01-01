@@ -31,7 +31,7 @@ The header button (**EN** / **FR**) switches the interface between French and En
 2. Choose an OpenCode Go model and click **Lancer le débat** (**Start the debate** in English). You can switch models during the discussion.
 3. Respond in the debate’s language. On desktop, press **Enter** to send or **Shift + Enter** to insert a line break.
 4. Open **Observateur** to ask for information, sources, or help with the debate. On narrow screens the panel takes the place of the debate until you close it.
-5. Open **Historique** to resume the debate and its observer conversation from any authorized device.
+5. Open **Historique** to resume the debate and its observer conversation in the same browser. Each browser has its own history.
 
 | Command | Button | What it does |
 | --- | --- | --- |
@@ -48,7 +48,6 @@ The optional systemd user service assumes a Linux server connected to Tailscale,
 
 ```sh
 tailscale status --json | grep -o '"DNSName": *"[^"]*"' | head -1
-tailscale whois --json "$(tailscale ip -4)"
 cp tribune.service.example tribune.service
 ```
 
@@ -64,27 +63,27 @@ sudo chown "$USER" ~/.config/tribune/key.pem
 
 Certificates expire after about 90 days. Run the same command again to renew, then restart the service.
 
-Edit the `Environment` line in `tribune.service`.
-
-| Placeholder | Value |
-| --- | --- |
-| `YOUR_TAILSCALE_HOSTNAME` | The server’s MagicDNS name, such as `server.tailnet-name.ts.net` |
-| `YOUR_TAILSCALE_USER_ID` | The numeric `Node.User` value for the account allowed to access Tribune |
-
-If the server is tagged, run `tailscale whois --json` with the Tailscale IP of a personal device belonging to the intended account to find its user ID.
+In `tribune.service`, replace `YOUR_TAILSCALE_HOSTNAME` on the `Environment` line with the server’s MagicDNS name, such as `server.tailnet-name.ts.net`.
 
 ```sh
 systemctl --user enable --now "$PWD/tribune.service"
 systemctl --user status tribune
 ```
 
-Open `https://<server-tailscale-name>:8768` from another device on that account. Your tailnet rules must allow traffic to port 8768. To keep the service running after logout, enable lingering with `loginctl enable-linger "$USER"`.
+Open `https://<server-tailscale-name>:8768` from another device on your tailnet. Your tailnet rules must allow traffic to port 8768. To keep the service running after logout, enable lingering with `loginctl enable-linger "$USER"`.
 
-Tribune serves HTTPS with the Tailscale certificate when `TLS_CERT` and `TLS_KEY` are set, as the service file does; without them it serves plain HTTP for local development. It allows requests from the server’s own address and checks other clients with `tailscale whois`. There is no separate application login. Keep the service private. A reverse proxy can change the client address Tribune sees and undermine this check.
+Tribune serves HTTPS with the Tailscale certificate when `TLS_CERT` and `TLS_KEY` are set, as the service file does; without them it serves plain HTTP for local development.
+
+There is no login and no account check: anyone who can reach the port can use Tribune, and your API quotas. Your tailnet access rules decide who can connect.
+
+Each browser is identified by a cookie that lasts 30 days from its last use. The cookie is `Secure`, so plain HTTP only works on the computer running Tribune, at `http://127.0.0.1:8768`.
+
+When a proxy serves the site under another address, set `PUBLIC_URL` to the address visitors open, such as `https://server.tailnet-name.ts.net`. Tribune then accepts only that host and origin.
 
 ## Data, costs, and limitations
 
-- **Shared history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. All authorized devices can read and delete debates.
+- **Private history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. Each browser can read and delete only its own debates; clearing its cookies loses access to them. There is no sharing between devices. Whoever runs the server can read the database.
+- **Upgrading from v0.3.0 or earlier** permanently deletes all saved debates at the first start, without a backup.
 - **External services.** OpenCode Go processes debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches; a review with checks can use six model calls and eight searches.
 - **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. English debates search in English and also accept as official any `.gov` or `.gov.uk` domain and `parliament.uk`, and as fact-checking services Full Fact, FactCheck.org, PolitiFact, Reuters Fact Check, AP Fact Check, AFP Fact Check and BBC Verify. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
 - **Models.** The server refreshes the Go catalog hourly and lists Chat Completions models that the provider does not flag as using data for training.
