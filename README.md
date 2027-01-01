@@ -6,7 +6,7 @@ For example, ask the AI to defend lowering the voting age to 16. Then ask why vo
 
 ## Quick start
 
-Use Node.js 22.22 or later. Each user brings their own API key for one of these providers: [OpenCode Go](https://opencode.ai/go), [OpenAI](https://platform.openai.com/api-keys), [Mistral](https://console.mistral.ai/api-keys), [OpenRouter](https://openrouter.ai/keys), [Groq](https://console.groq.com/keys), or [DeepSeek](https://platform.deepseek.com/api_keys). Live fact-checking also requires their own [Brave Search API](https://brave.com/search/api/) key; without one, debates and `/bilan` still work. There are no npm dependencies to install.
+Use Node.js 22.22 or later. Each user brings their own API key for one of these providers: [OpenCode Go](https://opencode.ai/go), [OpenAI](https://platform.openai.com/api-keys), [Mistral](https://console.mistral.ai/api-keys), [OpenRouter](https://openrouter.ai/keys), [Groq](https://console.groq.com/keys), or [DeepSeek](https://platform.deepseek.com/api_keys). Live fact-checking needs a search source: the user's own [Brave Search API](https://brave.com/search/api/) key, or a SearXNG instance hosted by whoever runs Tribune. Without either, debates and `/bilan` still work. There are no npm dependencies to install.
 
 ```sh
 git clone https://github.com/Materwan/tribune.git
@@ -15,7 +15,9 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-No key goes in `.env`: each user enters theirs on the site. To offer one more provider with an OpenAI-compatible API, such as a local model, set `PROVIDER_URL` to its base URL (for example `http://127.0.0.1:11434/v1`) and optionally `PROVIDER_NAME` (default `Local`), in `.env` or the environment. Its key is optional. Start the server.
+No key goes in `.env`: each user enters theirs on the site. To offer one more provider with an OpenAI-compatible API, such as a local model, set `PROVIDER_URL` to its base URL (for example `http://127.0.0.1:11434/v1`) and optionally `PROVIDER_NAME` (default `Local`), in `.env` or the environment. Its key is optional.
+
+To let users check facts without a Brave key, set `SEARXNG_URL` to the base URL of your SearXNG instance (for example `http://127.0.0.1:8888`), in `.env` or the environment. The instance must have its JSON output format enabled. A user who has saved a Brave key always uses Brave, with no fallback to SearXNG if it fails. Start the server.
 
 ```sh
 node server.mjs
@@ -27,7 +29,7 @@ Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts c
 
 The header button (**EN** / **FR**) switches the interface between French and English. A first visit follows the browser: French if it is set to French, English otherwise. The choice is remembered in the browser. A new debate takes the interface language and keeps it for replies, the observer, checks, and reviews. The names below are the French ones.
 
-1. Add your key with the key button in the header: choose your provider, paste its key and, for fact-checking, your Brave Search key.
+1. Add your key with the key button in the header: choose your provider, paste its key and, for fact-checking, your Brave Search key (optional if the server has SearXNG).
 2. Enter a topic and the position you want the AI to defend, or select a suggested topic and edit the prefilled fields.
 3. Choose a model from your provider and click **Lancer le débat** (**Start the debate** in English). You can switch models during the discussion.
 4. Respond in the debate’s language. On desktop, press **Enter** to send or **Shift + Enter** to insert a line break.
@@ -37,11 +39,27 @@ The header button (**EN** / **FR**) switches the interface between French and En
 | Command | Button | What it does |
 | --- | --- | --- |
 | `/vérifie` or `/check` | **Vérifier** | Checks up to one factual claim from each side of the latest exchange and shows supporting excerpts when available. |
-| `/bilan` or `/review` | **Bilan** | Reviews both sides’ strongest arguments, weaknesses, and possible fallacies, then flags claims worth checking. With a Brave key, first checks up to two important unchecked claims from each side of the whole debate and reuses earlier verdicts. |
+| `/bilan` or `/review` | **Bilan** | Reviews both sides’ strongest arguments, weaknesses, and possible fallacies, then flags claims worth checking. With a Brave key or SearXNG, first checks up to two important unchecked claims from each side of the whole debate and reuses earlier verdicts. |
 
 Turn on **Deviner avant de voir** in the observer to train your judgement. Claims checked from then on show only the statement and who made it, until you answer **Vrai**, **Faux**, or **Je ne sais pas**. The verdict, reason, and sources then appear next to your answer. Answers are saved with the debate, and claims you have not answered stay hidden, even after reopening it or turning the option off. Their verdicts are not sent to the models used by `/bilan` and the observer. The setting is remembered in the browser.
 
-Debate and observer replies appear as they are generated. The observer shows when it calls Brave Search and links to cited results. Its messages, fact-checks, and reviews are stored with the debate in a separate conversation.
+Debate and observer replies appear as they are generated. The observer shows when it searches the web and links to cited results. Its messages, fact-checks, and reviews are stored with the debate in a separate conversation.
+
+## Fact-checking without a Brave key
+
+Host [SearXNG](https://docs.searxng.org/), a free search engine that queries public ones, to offer fact-checking to users who have no Brave Search key. From the repository root, with Docker (or Podman, by replacing `docker`):
+
+```sh
+docker run -d --name searxng --restart always -p 127.0.0.1:8888:8080 -e SEARXNG_SECRET="$(openssl rand -hex 32)" -v "$PWD/searxng:/etc/searxng:ro" docker.io/searxng/searxng:latest
+```
+
+Check that it answers in JSON, which [the settings file](searxng/settings.yml) enables.
+
+```sh
+curl -s 'http://127.0.0.1:8888/search?q=test&format=json' | head -c 200
+```
+
+Add `SEARXNG_URL=http://127.0.0.1:8888` to `.env`. Keep SearXNG reachable from this computer only: it has no rate limit of its own. Public engines sometimes refuse its searches for a while. Tribune then reports that the server’s search is unavailable.
 
 ## Private access with Tailscale
 
@@ -85,8 +103,8 @@ When a proxy serves the site under another address, set `PUBLIC_URL` to the addr
 
 - **Private history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. Each browser can read and delete only its own debates; clearing its cookies loses access to them. There is no sharing between devices. Whoever runs the server can read the database.
 - **Upgrading from v0.3.0 or earlier** permanently deletes all saved debates at the first start, without a backup.
-- **External services.** The AI provider each user picks processes their debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches; a review with checks can use six model calls and eight searches.
-- **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. English debates search in English and also accept as official any `.gov` or `.gov.uk` domain and `parliament.uk`, and as fact-checking services Full Fact, FactCheck.org, PolitiFact, Reuters Fact Check, AP Fact Check, AFP Fact Check and BBC Verify. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
+- **External services.** The AI provider each user picks processes their debate and observer messages. Queries for fact-checks and observer research go to Brave Search with the user's key, or otherwise to the server's SearXNG, which forwards them to public search engines. A single check can use three model calls and four searches; a review with checks can use six model calls and eight searches.
+- **Evidence.** The checker evaluates each claim separately using web search excerpts, from Brave Search or SearXNG. SearXNG extracts are shorter, so **Introuvable** is more likely with it. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. English debates search in English and also accept as official any `.gov` or `.gov.uk` domain and `parliament.uk`, and as fact-checking services Full Fact, FactCheck.org, PolitiFact, Reuters Fact Check, AP Fact Check, AFP Fact Check and BBC Verify. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
 - **Models.** The list comes from the user's provider, filtered to text chat models, and is cached for an hour. For OpenCode Go, models flagged as using data for training are left out. OpenRouter requests refuse providers that collect data.
 - **Credentials.** Each user's AI and Brave keys are kept in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie in their browser, for 30 days from the last visit, and sent with each request. The server never stores or logs them; it calls the providers itself. The key cookie is also sent to any other service on the same hostname, whatever its port, so don't put untrusted services there.
 

@@ -332,7 +332,7 @@ function refreshModels(){
  if(current)changeLabel()
  load($('model-state'),'model','loadingModels',loadModels,(_,content)=>{if(!$('model').length)keyButton(content)})
 }
-function keysForm({providers,provider,hasKey,hasBrave},content){
+function keysForm({providers,provider,hasKey,hasBrave,searxng},content){
  const form=add(content,'form','')
  // disabling the fieldset disables every control, so a save cannot be sent twice
  const set=add(form,'fieldset','')
@@ -367,7 +367,7 @@ function keysForm({providers,provider,hasKey,hasBrave},content){
  label(tr('braveKey'),'brave')
  const brave=secret('brave')
  brave.setAttribute('aria-describedby','brave-hint')
- add(set,'small',tr('braveHint')).id='brave-hint'
+ add(set,'small',tr(searxng?'searxngHint':'braveHint')).id='brave-hint'
  add(set,'button',tr('save'),'primary')
  const forget=add(set,'button',tr('forget'),'forget')
  forget.type='button'

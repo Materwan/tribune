@@ -18,7 +18,9 @@ const errors={
   interrupted:['{} a interrompu la réponse. Réessayez ou changez de modèle.','{} interrupted the answer. Try again or choose another model.'],
   unreadable:['Analyse illisible. Relancez la vérification.','Unreadable analysis. Run the check again.'],
   brave:['Brave Search ({}). Vérifiez la clé et le quota.','Brave Search ({}). Check the key and the quota.'],
-  noBraveKey:['Ajoutez une clé Brave Search sur le site pour activer la recherche.','Add a Brave Search key on the site to enable search.'],
+  searxng:['La recherche de ce serveur est indisponible ({}). Réessayez plus tard ou ajoutez une clé Brave Search.','This server’s search is unavailable ({}). Try again later or add a Brave Search key.'],
+  searxngDown:['La recherche de ce serveur est indisponible. Réessayez plus tard ou ajoutez une clé Brave Search.','This server’s search is unavailable. Try again later or add a Brave Search key.'],
+  noSearch:['Ajoutez une clé Brave Search sur le site pour activer la recherche.','Add a Brave Search key on the site to enable search.'],
   badProvider:['Fournisseur inconnu.','Unknown provider.'],
   badKey:['Clé invalide : 500 caractères au plus, sans espaces ni accents.','Invalid key: at most 500 characters, without spaces or accented letters.'],
   noDebate:['Débat introuvable.','Debate not found.'],
@@ -48,6 +50,9 @@ const known={
   deepseek:{name:'DeepSeek',url:'https://api.deepseek.com',link:'https://platform.deepseek.com/api_keys',limit:'max_tokens'}
 }
 const setting=name=>process.env[name] || config()[name]
+export const searxng=()=>setting('SEARXNG_URL')?.replace(/\/+$/,'')
+// a user's Brave key, otherwise the installer's SearXNG
+const canSearch=ai=>!!(ai.brave||searxng())
 export function providers(){
   const url=setting('PROVIDER_URL')
   if(!url)return known
@@ -190,13 +195,13 @@ export async function observe(ai,d,input,onDelta,onTool,guessFirst){
   const t=text(d.lang)
   const history=[...d.turns.filter(t=>t.role==='check'||t.role==='review'),...(d.observer||[])].map(turn=>turn.checks?{...turn,checks:turn.checks.map(withheld)}:turn)
   const context={sujet:d.topic,position:d.position,débat:messages,historique:history}
-  const key=ai.brave
+  const searching=canSearch(ai)
   const sources=[]
-  if(key){
+  if(searching){
     const {queries}=await structured(ai,t.queries,{...context,question:input},d.lang)
     const seen=new Set()
     for(const query of [...new Set(Array.isArray(queries)?queries:[])].filter(q=>typeof q==='string'&&q.trim()).slice(0,2)){
-      const results=await search(key,query.trim().slice(0,300),onTool,d.lang)
+      const results=await search(ai.brave,query.trim().slice(0,300),onTool,d.lang)
       for(const source of results){
         if(seen.has(source.url))continue
         seen.add(source.url)
@@ -206,7 +211,7 @@ export async function observe(ai,d,input,onDelta,onTool,guessFirst){
   }
   const system=t.style+t.observer+t.noSpoiler
   const content=await ask(ai,system,[
-    {role:'user',content:json({...context,rechercheDisponible:!!key,sources:sources.map((source,i)=>({numéro:i+1,...source}))},d.lang)},
+    {role:'user',content:json({...context,rechercheDisponible:searching,sources:sources.map((source,i)=>({numéro:i+1,...source}))},d.lang)},
     {role:'user',content:input}
   ],undefined,onDelta)
   return {role:'assistant',content,sources:sources.map(({title,url,kind},i)=>({title,url,kind,number:i+1})).filter(s=>content.includes('['+s.number+']'))}
@@ -227,7 +232,7 @@ async function review(ai,d,messages,onDelta,onTool,guessFirst){
 // at most two new claims per side: each costs two searches and one model call
 async function newChecks(ai,messages,earlier,onTool,lang){
   const checks=[]
-  if(!ai.brave)return {checks}
+  if(!canSearch(ai))return {checks}
   try{
     const claims=await extract(ai,text(lang).allClaims,{débat:messages,déjàVérifiés:earlier.map(c=>c.fact)},lang)
     const seen=new Set(earlier.map(c=>String(c.fact).trim()))
@@ -268,21 +273,39 @@ function kind(url,lang){
   }catch{}
   return 'autre'
 }
-// Brave limits each key, so one user's searches never delay another's
+// Brave limits each key; the engines behind SearXNG block the instance as a whole, so its users share one slot
 const slots=new Map()
 async function search(key,q,onTool,lang){
-  const now=Date.now(), id=hash(key)
+  const now=Date.now(), id=key?hash(key):'searxng'
   const slot=Math.max(now,(slots.get(id)||0)+1100)
   if(slots.size>=100&&!slots.has(id))slots.clear()
   slots.set(id,slot)
   await new Promise(resolve=>setTimeout(resolve,slot-now))
   onTool?.({query:q,active:true})
+  const results=key?await askBrave(key,q,lang):await askSearxng(q,lang)
+  onTool?.({query:q,active:false})
+  return results.filter(s=>/^https?:\/\//i.test(s.url)).flatMap(s=>[s.description,...(s.extra_snippets||[]).slice(0,2)].filter(Boolean).map(text=>({title:clean(s.title),url:s.url,kind:kind(s.url,lang),text:clean(text).slice(0,650)})))
+}
+async function askBrave(key,q,lang){
   const params=new URLSearchParams({q,search_lang:lang==='en'?'en':'fr',count:8,text_decorations:false,extra_snippets:true})
   const r=await fetch('https://api.search.brave.com/res/v1/web/search?'+params,{headers:{'X-Subscription-Token':key,Accept:'application/json'},signal:AbortSignal.timeout(20000)})
   if(!r.ok)throw fail('brave',r.status)
-  const results=(await r.json()).web?.results||[]
-  onTool?.({query:q,active:false})
-  return results.filter(s=>/^https?:\/\//i.test(s.url)).flatMap(s=>[s.description,...(s.extra_snippets||[]).slice(0,2)].filter(Boolean).map(text=>({title:clean(s.title),url:s.url,kind:kind(s.url,lang),text:clean(text).slice(0,650)})))
+  return (await r.json()).web?.results||[]
+}
+// errors carry a status or the engines' reasons, never the installer's URL
+async function askSearxng(q,lang){
+  let reason
+  try{
+    const params=new URLSearchParams({q,format:'json',language:lang==='en'?'en':'fr'})
+    const r=await fetch(searxng()+'/search?'+params,{signal:AbortSignal.timeout(20000)})
+    if(r.ok){
+      const {results,unresponsive_engines:refused}=await r.json()
+      // nothing at all while engines refuse is an outage, not a lack of evidence
+      if(results.length||!refused?.length)return results.filter(s=>String(s.content||'').trim()).slice(0,8).map(({title,url,content})=>({title,url,description:content}))
+      reason=[...new Set(refused.map(([,why])=>why))].join(', ')
+    }else reason=r.status
+  }catch{}
+  throw reason?fail('searxng',reason):fail('searxngDown')
 }
 async function extract(ai,instruction,data,lang){
   const {claims}=await structured(ai,instruction+text(lang).claimFormat,data,lang)
@@ -305,7 +328,7 @@ async function checkClaim(ai,c,onTool,lang){
   return {role,fact:c.fact,verdict:ok?verdict:'Introuvable',reason:ok?result.reason:valid?t.unreliable+result.reason:t.noEvidence,evidence}
 }
 export async function verify(ai,messages,onTool,lang){
-  if(!ai.brave) throw fail('noBraveKey')
+  if(!canSearch(ai)) throw fail('noSearch')
   const claims=await extract(ai,text(lang).lastClaims,messages,lang)
   const checks=[]
   for(const role of roles){

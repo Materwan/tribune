@@ -1,12 +1,17 @@
-import test from 'node:test'
+import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {copyFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {ask,debate,models,observe,providers,verify} from '../ai.mjs'
 
 delete process.env.PROVIDER_URL
 delete process.env.PROVIDER_NAME
+delete process.env.SEARXNG_URL
+// a copy outside the project: no .env there can add a provider or a search source
+const root=mkdtempSync(join(tmpdir(),'tribune-'))
+after(()=>rmSync(root,{recursive:true}))
+copyFileSync(join(import.meta.dirname,'..','ai.mjs'),join(root,'ai.mjs'))
+const {ask,debate,models,observe,providers,say,verify}=await import(join(root,'ai.mjs'))
 // a fresh Brave key each time: searches are only spaced out for the same key
 let braves=0
 const go=()=>({provider:'go',key:'test',brave:'brave-'+braves++,model:'m'})
@@ -397,4 +402,127 @@ test('searches are spaced out for one Brave key, not across keys',async t=>{
   const start=Date.now()
   const [other]=await times(go())
   assert.ok(other-start<500)
+})
+
+
+// a fresh module per call: the shared SearXNG spacing then never makes a test wait
+let copies=0
+async function withSearxng(t){
+  process.env.SEARXNG_URL='http://searxng.invalid:8888/'
+  t.after(()=>{globalThis.fetch=realFetch;delete process.env.SEARXNG_URL})
+  return import(join(root,'ai.mjs')+'?'+copies++)
+}
+const noBrave=()=>({...go(),brave:''})
+// search is the SearXNG answer, or a function replacing the whole search response
+function stubSearxng(search,{verdict='Confirmé',claims=[{role:'assistant',fact:'f',query:'q é'}],index=0}={}){
+  const seen={urls:[],times:[],data:[]}
+  globalThis.fetch=async (u,options)=>{
+    if(String(u).includes('brave'))return Response.json({web:{results:[{title:'t',url:'https://www.insee.fr/brave',description:'extrait'}]}})
+    if(String(u).includes('searxng')){
+      seen.urls.push(String(u))
+      seen.times.push(Date.now())
+      return typeof search==='function'?search():Response.json(search)
+    }
+    const {messages,stream}=JSON.parse(options.body)
+    const system=messages[0].content
+    seen.data.push(messages.at(-1).content)
+    const content=/^(Extrais|Extract)/.test(system)?JSON.stringify({claims}):/^(Vérificateur|Neutral)/.test(system)?JSON.stringify({verdict,reason:'r',indices:[index]}):system.includes('requêtes web')?'{"queries":["q"]}':'Réponse [1].'
+    if(stream)return new Response('data: '+JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})+'\n\n')
+    return Response.json({choices:[{message:{content},finish_reason:'stop'}]})
+  }
+  return seen
+}
+const hit=(url,content='extrait',title='t')=>({title,url,content})
+const exchange=[{role:'assistant',content:'x'}]
+
+test('a Brave key wins over SearXNG, which serves users without one',async t=>{
+  const copy=await withSearxng(t)
+  const seen=stubSearxng({results:[hit('https://www.insee.fr/searxng')]})
+  assert.equal((await copy.verify(go(),exchange))[0].evidence[0].url,'https://www.insee.fr/brave')
+  assert.equal(seen.urls.length,0)
+  assert.equal((await copy.verify(noBrave(),exchange))[0].evidence[0].url,'https://www.insee.fr/searxng')
+  assert.deepEqual(seen.urls,['http://searxng.invalid:8888/search?q=q+%C3%A9&format=json&language=fr'])
+})
+
+test('SearXNG searches in the debate’s language',async t=>{
+  const copy=await withSearxng(t)
+  const seen=stubSearxng({results:[]},{verdict:'Not found'})
+  await copy.verify(noBrave(),exchange,undefined,'en')
+  assert.match(seen.urls[0],/&language=en$/)
+})
+
+test('SearXNG results keep the first 8 with text and drop non-web URLs',async t=>{
+  const copy=await withSearxng(t)
+  const results=[hit('https://a.example/null',null),hit('https://a.example/empty',''),hit('javascript:alert(1)'),
+    ...Array.from({length:9},(_,i)=>hit('https://a.example/'+i,'<b>e</b> '+'x'.repeat(700),'T &amp; '+i))]
+  const seen=stubSearxng({results,unresponsive_engines:[['a','CAPTCHA']]},{verdict:'Débattu'})
+  await copy.verify(noBrave(),exchange)
+  const {sources}=JSON.parse(seen.data.at(-1))
+  assert.deepEqual(sources.map(s=>s.url),Array.from({length:7},(_,i)=>'https://a.example/'+i))
+  assert.deepEqual([sources[0].title,sources[0].kind,sources[0].text.length],['T & 0','autre',650])
+})
+
+test('the verdict rule applies to SearXNG results',async t=>{
+  for(const [url,verdict] of [['https://www.insee.fr/a','Confirmé'],['https://blog.example.com/a','Introuvable']]){
+    const copy=await withSearxng(t)
+    stubSearxng({results:[hit(url)]})
+    assert.equal((await copy.verify(noBrave(),exchange))[0].verdict,verdict,url)
+  }
+})
+
+test('the observer searches through SearXNG',async t=>{
+  const copy=await withSearxng(t)
+  const seen=stubSearxng({results:[hit('https://www.insee.fr/a')]})
+  const answer=await copy.observe(noBrave(),{turns:[]},'question')
+  assert.equal(answer.sources[0].url,'https://www.insee.fr/a')
+  assert.match(seen.data.at(-2),/question/)
+})
+
+test('a SearXNG failure is an error for /vérifie and a warning in /bilan, without its URL',async t=>{
+  const cases=[
+    [{results:[],unresponsive_engines:[['a','too many requests'],['b','CAPTCHA'],['c','CAPTCHA']]},'searxng','too many requests, CAPTCHA'],
+    [()=>new Response('',{status:403}),'searxng',403],
+    [()=>new Response('<html>'),'searxngDown'],
+    [{},'searxngDown'],
+    [()=>{throw TypeError('down http://searxng.invalid:8888')},'searxngDown']
+  ]
+  for(const [search,key,arg] of cases){
+    const claims=[{role:'user',fact:'a',query:'q'}]
+    let copy=await withSearxng(t)
+    stubSearxng(search,{claims})
+    await assert.rejects(copy.verify(noBrave(),[{role:'user',content:'x'}]),e=>{
+      assert.deepEqual([e.key,e.arg],[key,arg])
+      assert.equal(e.message,say(key,'fr',arg))
+      assert.doesNotMatch(e.message+say(key,'en',arg),/invalid|8888/)
+      return true
+    })
+    copy=await withSearxng(t)
+    stubSearxng(search,{claims})
+    const review=await copy.observe(noBrave(),debated,'/bilan')
+    assert.match(review.content,/^La vérification des faits a échoué/)
+    assert.deepEqual(review.checks,[])
+  }
+})
+
+test('no results without a refusing engine is Introuvable, not an error',async t=>{
+  const copy=await withSearxng(t)
+  stubSearxng({results:[],unresponsive_engines:[]})
+  assert.equal((await copy.verify(noBrave(),exchange))[0].verdict,'Introuvable')
+})
+
+test('a Brave failure does not fall back to SearXNG',async t=>{
+  const copy=await withSearxng(t)
+  const seen=stubSearxng({results:[]})
+  const stubbed=globalThis.fetch
+  globalThis.fetch=async (u,options)=>String(u).includes('brave')?new Response('',{status:429}):stubbed(u,options)
+  await assert.rejects(copy.verify(go(),exchange),/^Error: Brave Search \(429\)/)
+  assert.equal(seen.urls.length,0)
+})
+
+test('SearXNG searches are spaced out across users',async t=>{
+  const copy=await withSearxng(t)
+  const seen=stubSearxng({results:[]})
+  await copy.verify(noBrave(),exchange)
+  await copy.verify(noBrave(),exchange)
+  assert.ok(seen.times[1]-seen.times[0]>=1000)
 })

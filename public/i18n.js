@@ -11,7 +11,7 @@ const text={
   question:'Votre question à l’observateur…',questionLabel:'Votre question à l’observateur',sendObserver:'Envoyer à l’observateur',footer:'L’IA peut se tromper. Vérifiez les informations importantes.',close:'Fermer',
   keys:'Vos clés',addKey:'Ajouter une clé pour choisir un modèle',providerLabel:'Fournisseur d’IA',apiKey:name=>'Clé API '+name,optional:'(facultative)',
   keySaved:'Clé enregistrée. Collez-en une autre pour la remplacer.',pasteKey:'Collez votre clé',getKey:name=>'Obtenir une clé '+name,
-  braveKey:'Clé Brave Search (facultative)',braveHint:'Sans clé Brave, le débat et le bilan fonctionnent, mais pas la vérification des faits.',
+  braveKey:'Clé Brave Search (facultative)',braveHint:'Sans clé Brave, le débat et le bilan fonctionnent, mais pas la vérification des faits.',searxngHint:'Sans clé Brave, la recherche passe par le SearXNG de ce serveur.',
   save:'Enregistrer',forget:'Oublier mes clés',keysNote:'Vos clés restent dans un cookie de ce navigateur. Le serveur s’en sert pour chaque appel, sans les enregistrer.',
   checking:'Vérification de la clé…',loadingKeys:'Chargement de vos clés…',
   categories:['Énergie','Institutions','Logement','Économie'],
@@ -30,23 +30,23 @@ const text={
   verdicts:{},guesses:{},
   user:'Vous',opponent:'Adversaire IA',reviewTitle:'Bilan du débat',checkTitle:'Vérification des faits',
   yourAnswer:value=>'Votre réponse : '+value,yourView:fact=>'Votre avis sur : '+fact,
-  disclaimer:'Analyse de l’IA fondée sur des extraits de Brave Search. Consultez les sources pour vérifier le contexte.',
+  disclaimer:'Analyse de l’IA fondée sur des extraits de recherche web. Consultez les sources pour vérifier le contexte.',
   noFacts:'Aucun fait vérifiable identifié dans ce dernier échange.',
   denied:'Accès refusé.',notFound:'Débat introuvable.',disconnected:'Connexion interrompue. Rouvrez le débat depuis l’historique avant de réessayer.',
   loadFailed:'Chargement impossible.',retry:'Réessayer',loadingModels:'Chargement des modèles…',loadingDebate:'Chargement du débat…',loadingHistory:'Chargement de l’historique…',
   noModel:'Aucun modèle sélectionné. Ouvrez le choix du modèle.',
   finding:'Repérage des affirmations…',reviewing:'Analyse du débat…',observing:'L’observateur prépare sa réponse…',replying:'L’IA prépare sa réponse…',opening:'L’IA prépare son ouverture…',
-  analysing:'Analyse des résultats…',searching:'Recherche Brave…',searchingFor:query=>'Recherche Brave · '+query,
+  analysing:'Analyse des résultats…',searching:'Recherche web…',searchingFor:query=>'Recherche web · '+query,
   modelTitle:'Modèle du débat',noHistory:'Vos prochains débats apparaîtront ici.',noDebates:'Aucun débat enregistré.',
   remove:'Supprimer le débat',confirmRemove:'Supprimer définitivement ce débat ?',
   helpText:[
-   'Ajoutez d’abord la clé de votre fournisseur d’IA avec le bouton en forme de clé, en haut de la page. Une clé Brave Search, facultative, permet la vérification des faits.',
+   'Ajoutez d’abord la clé de votre fournisseur d’IA avec le bouton en forme de clé, en haut de la page. Une clé Brave Search, facultative, sert à la vérification des faits.',
    'Choisissez un sujet et indiquez la position à défendre. Une carte préremplit ces deux champs. Vous pouvez les modifier avant de commencer.',
    'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
-   'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
+   'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de recherche web. « Introuvable » signifie que les preuves manquent.',
    'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
    'Avec « Deviner avant de voir », activé dans l’observateur, répondez Vrai, Faux ou Je ne sais pas pour chaque affirmation vérifiée avant de voir son verdict et ses sources.',
-   'Les débats sont enregistrés sur le serveur et transmis au fournisseur d’IA que vous choisissez. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
+   'Les débats sont enregistrés sur le serveur et transmis au fournisseur d’IA que vous choisissez. Les requêtes de recherche sont adressées à Brave Search avec votre clé, ou sinon au SearXNG de ce serveur, qui les transmet à des moteurs de recherche publics. Évitez les données sensibles.'
   ]
  },
  en:{
@@ -60,7 +60,7 @@ const text={
   question:'Your question to the observer…',questionLabel:'Your question to the observer',sendObserver:'Send to the observer',footer:'The AI can be wrong. Check important information.',close:'Close',
   keys:'Your keys',addKey:'Add a key to choose a model',providerLabel:'AI provider',apiKey:name=>name+' API key',optional:'(optional)',
   keySaved:'Key saved. Paste another to replace it.',pasteKey:'Paste your key',getKey:name=>'Get a '+name+' key',
-  braveKey:'Brave Search key (optional)',braveHint:'Without a Brave key, debates and reviews work, but fact-checking does not.',
+  braveKey:'Brave Search key (optional)',braveHint:'Without a Brave key, debates and reviews work, but fact-checking does not.',searxngHint:'Without a Brave key, searches go through this server’s SearXNG.',
   save:'Save',forget:'Forget my keys',keysNote:'Your keys stay in a cookie in this browser. The server uses them for each call without storing them.',
   checking:'Checking the key…',loadingKeys:'Loading your keys…',
   categories:['Energy','Institutions','Housing','Economy'],
@@ -79,23 +79,23 @@ const text={
   guesses:{Vrai:'True',Faux:'False','Je ne sais pas':'I don’t know'},
   user:'You',opponent:'AI opponent',reviewTitle:'Debate review',checkTitle:'Fact-check',
   yourAnswer:value=>'Your answer: '+value,yourView:fact=>'Your view on: '+fact,
-  disclaimer:'AI analysis based on Brave Search excerpts. Open the sources to check the context.',
+  disclaimer:'AI analysis based on web search excerpts. Open the sources to check the context.',
   noFacts:'No checkable fact found in the latest exchange.',
   denied:'Access denied.',notFound:'Debate not found.',disconnected:'Connection lost. Reopen the debate from the history before trying again.',
   loadFailed:'Loading failed.',retry:'Try again',loadingModels:'Loading models…',loadingDebate:'Loading the debate…',loadingHistory:'Loading the history…',
   noModel:'No model selected. Open the model choice.',
   finding:'Finding claims…',reviewing:'Analysing the debate…',observing:'The observer is preparing a reply…',replying:'The AI is preparing its reply…',opening:'The AI is preparing its opening…',
-  analysing:'Analysing the results…',searching:'Brave search…',searchingFor:query=>'Brave search · '+query,
+  analysing:'Analysing the results…',searching:'Web search…',searchingFor:query=>'Web search · '+query,
   modelTitle:'Debate model',noHistory:'Your future debates will appear here.',noDebates:'No saved debates.',
   remove:'Delete the debate',confirmRemove:'Permanently delete this debate?',
   helpText:[
-   'First add your AI provider key with the key button at the top of the page. An optional Brave Search key enables fact-checking.',
+   'First add your AI provider key with the key button at the top of the page. An optional Brave Search key is used for fact-checking.',
    'Choose a topic and the position to defend. A card fills in both fields. You can edit them before starting.',
    'The AI opens the debate. Question its arguments or defend your own view. On a computer, use Shift + Enter for a new line.',
-   'In the observer, Check analyses the latest exchange. An independent checker examines at most one fact from each side using Brave Search excerpts. “Not found” means there is not enough evidence.',
+   'In the observer, Check analyses the latest exchange. An independent checker examines at most one fact from each side using web search excerpts. “Not found” means there is not enough evidence.',
    'Review examines the reasoning on both sides and checks at most two new facts per side, taking earlier checks into account. You can also ask the observer for information, sources or help.',
    'With “Guess before seeing”, turned on in the observer, answer True, False or I don’t know for each checked claim before seeing its verdict and sources.',
-   'Debates are saved on the server and sent to the AI provider you choose. Search queries are sent to Brave Search. Avoid sensitive data.'
+   'Debates are saved on the server and sent to the AI provider you choose. Search queries are sent to Brave Search with your key, or otherwise to this server’s SearXNG, which forwards them to public search engines. Avoid sensitive data.'
   ]
  }
 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add SearXNG, hosted by the installer, as a second search source: set `SEARXNG_URL` to offer fact-checking to users without a Brave Search key. A saved Brave key always wins, with no fallback.
 - Add a key form on the site, opened by the key button in the header: choose a provider and save or forget your keys. On narrow screens the history button shows its icon only.
 - **Breaking:** each user brings their own AI and Brave Search keys, kept in a cookie. `OPENCODE_API_KEY` and `BRAVE_API_KEY` are no longer read, even for the installer. The server never stores or logs keys.
 - Add OpenAI, Mistral, OpenRouter, Groq and DeepSeek as providers next to OpenCode Go.

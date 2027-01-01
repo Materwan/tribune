@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {join} from 'node:path'
 import {lookup} from 'node:dns/promises'
-import {providers,models,debate,observe,say} from './ai.mjs'
+import {providers,searxng,models,debate,observe,say} from './ai.mjs'
 
 process.umask(0o077)
 // HOST may be a Tailscale name (Host header) while binding uses its IPv4 address
@@ -29,7 +29,7 @@ const site=new URL(PUBLIC_URL||(tls?'https://':'http://')+host+':'+port)
 const valid=value=>typeof value==='string'&&/^[!-~]{0,500}$/.test(value)
 const explain=(e,lang)=>e.key?say(e.key,lang,e.arg):say('unavailable',lang)
 // only what the browser may see: never a key, nor the installer's URL
-const keyState=keys=>({providers:Object.entries(providers()).map(([id,{name,link,optional}])=>({id,name,link,optional:!!optional})),provider:keys?.provider??null,hasKey:!!keys?.key,hasBrave:!!keys?.brave})
+const keyState=keys=>({providers:Object.entries(providers()).map(([id,{name,link,optional}])=>({id,name,link,optional:!!optional})),provider:keys?.provider??null,hasKey:!!keys?.key,hasBrave:!!keys?.brave,searxng:!!searxng()})
 const handle=async(req,res)=>{
   function send(data,status=200){
     res.writeHead(status,{'Content-Type':'application/json'})

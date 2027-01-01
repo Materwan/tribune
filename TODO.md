@@ -64,9 +64,9 @@ What the owner decided:
 - **Hosting:** self-hosting only, with several people using one instance. No central public site.
 - **Access:** through Tailscale Funnel, open to everyone.
 - **Keys (done, unreleased):** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
-- **No Brave key:** the debate and `/bilan` work. Fact-checking works without a Brave key when the installer hosts SearXNG (this replaces the earlier rule that fact-checking needs a Brave key).
+- **No Brave key (done, unreleased):** the debate and `/bilan` work. Fact-checking works without a Brave key when the installer hosts SearXNG (this replaces the earlier rule that fact-checking needs a Brave key).
 - **Providers (done, unreleased):** a list offered on the site. Only the installer can add a free URL, in `.env` (local models included). The AI providers use the OpenAI chat/completions format, and LiteLLM is not used.
-- **Search sources:** a fixed list of two, SearXNG and Brave Search. SearXNG is the default source when the installer hosts it. Brave is used with the user's own key.
+- **Search sources (done, unreleased):** a fixed list of two, SearXNG and Brave Search. SearXNG is the default source when the installer hosts it. Brave is used with the user's own key. Hosting SearXNG is optional. The two are never queried together and neither falls back to the other: a saved Brave key always wins, and its errors are shown.
 - **History (done, unreleased):** stored on the server, with an anonymous identity per browser. No sharing between devices.
 - **Abuse:** caps on debates and requests, and purge of inactive debates.
 - **Existing debates (done, unreleased):** permanently deleted, without a backup.
@@ -85,14 +85,13 @@ Not decided:
 
 - The values of the caps and how long a debate stays before being purged.
 - Whether use without Funnel (local, or Tailscale only) stays supported.
-- Whether SearXNG and Brave are queried together, or one falls back to the other.
-- Whether the installer must host SearXNG, or it stays optional.
 - Tavily and Exa: not in this item. A separate item would add them later, each with its own key and source check.
 
 Left for the implementation (the owner asked to see a proposal first):
 
 - The design of the key and provider form, and how providers are plugged into `ask()` and `models()` (done, unreleased).
-- How the search sources plug into `search()`, and the SearXNG setup the installer runs.
+- How the search sources plug into `search()` (done, unreleased).
+- The SearXNG setup the installer runs (done, unreleased): a settings file and one container command.
 
 What the current design already sets:
 
@@ -100,5 +99,5 @@ What the current design already sets:
 - Funnel only listens on ports 443, 8443 and 10000 and is in beta (checked on 2026-12-31); Tribune uses 8768.
 - Most providers accept the OpenAI "chat/completions" format already used in `ai.mjs`, with some parameter differences. Anthropic presents its compatibility layer as mainly for testing. Check each provider's documentation before coding.
 - "Confirmé" and "Faux" still need a reliable source, whatever the provider.
-- `ai.mjs` `search()` calls only the Brave Search API, and `braveKey()` failing throws `noBraveKey` (`ai.mjs:228-235`, `ai.mjs:261-262`).
-- SearXNG returns results only when its JSON output format is enabled. Clara's own SearXNG setup does this (`deploy/searxng/`, in the Clara repository); this was read from that file, not tested on Tribune.
+- `ai.mjs` `search()` calls Brave Search or SearXNG, and `verify()` throws `noSearch` without either.
+- SearXNG returns results only when its JSON output format is enabled. `searxng/settings.yml` does this; fact-checking was tried on a real instance, where results carry about 160 characters of text.

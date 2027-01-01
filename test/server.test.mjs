@@ -1,20 +1,28 @@
-import {test} from 'node:test'
+import {after,test} from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import net from 'node:net'
 import {DatabaseSync} from 'node:sqlite'
 import {createHash} from 'node:crypto'
-import {mkdtempSync,readdirSync,readFileSync,rmSync} from 'node:fs'
+import {copyFileSync,cpSync,mkdtempSync,readdirSync,readFileSync,rmSync} from 'node:fs'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+
+// a copy outside the project: no .env there can add a provider or a search source
+const root=mkdtempSync(join(tmpdir(),'tribune-'))
+after(()=>rmSync(root,{recursive:true}))
+for(const file of ['server.mjs','ai.mjs'])copyFileSync(join(import.meta.dirname,'..',file),join(root,file))
+cpSync(join(import.meta.dirname,'..','public'),join(root,'public'),{recursive:true})
 
 // Runs inside the server process: no request leaves it
 const stub=`
 globalThis.fetch=async (url,options)=>{
   console.error('fetch '+url)
   if(String(url).includes('brave'))return Response.json({web:{results:[{title:'t',url:'https://www.insee.fr/a',description:'extrait'}]}})
+  if(String(url).includes('down.invalid'))throw TypeError('down '+url)
+  if(String(url).includes('searxng'))return Response.json({results:[{title:'t',url:'https://www.insee.fr/a',content:'extrait'}]})
   const key=options.headers.Authorization
   if(key==='Bearer down-key')throw TypeError('down '+url+key)
   if(key==='Bearer refused-key')return new Response('',{status:401})
@@ -40,7 +48,7 @@ async function freePort(){
 async function start(t,env){
   const port=await freePort()
   // launched from another directory, with a minimal environment so no real key is inherited
-  const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),join(import.meta.dirname,'..','server.mjs')],
+  const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),join(root,'server.mjs')],
     {cwd:tmpdir(),env:{DB:':memory:',PORT:String(port),...env},stdio:['ignore','ignore','pipe']})
   const server={url:'http://127.0.0.1:'+port,port,log:''}
   child.stderr.on('data',chunk=>server.log+=chunk)
@@ -286,7 +294,7 @@ test('saves, keeps, replaces, renews and forgets keys',async t=>{
   const empty=await client.get('/api/keys')
   assert.deepEqual(empty.providers.map(p=>p.id).slice(0,6),['go','openai','mistral','openrouter','groq','deepseek'])
   assert.deepEqual(empty.providers[0],{id:'go',name:'OpenCode Go',link:'https://opencode.ai/go',optional:false})
-  assert.deepEqual([empty.provider,empty.hasKey,empty.hasBrave],[null,false,false])
+  assert.deepEqual([empty.provider,empty.hasKey,empty.hasBrave,empty.searxng],[null,false,false,false])
   const state=data=>[data.provider,data.hasKey,data.hasBrave]
   const saved=await send(client,url,{keys:{...keys,key:'  sk-secret-ai\n'}})
   assert.equal(keysCookie(saved).length,1)
@@ -385,4 +393,26 @@ test('provider failures leave the server alive and no key leaks',async t=>{
   assert.doesNotMatch(server.log,/sk-secret|brave-secret|down-key|refused-key/)
   const dir=join(DB,'..')
   for(const file of readdirSync(dir))assert.doesNotMatch(readFileSync(join(dir,file),'latin1'),/sk-secret|brave-secret|down-key|refused-key/)
+})
+
+
+test('says whether SearXNG is there and never sends its URL',async t=>{
+  for(const [host,works] of [['searxng.invalid',true],['searxng.down.invalid',false]]){
+    const {url}=await start(t,{SEARXNG_URL:'http://'+host+':8888'})
+    const client=browser(url)
+    const bodies=[]
+    const ask=async body=>{
+      const r=body?await send(client,url,body):await client.call('/api/keys')
+      const text=await r.text()
+      bodies.push(text)
+      return JSON.parse(text)
+    }
+    assert.equal((await ask({keys:{provider:'go',key:'k'}})).searxng,true)
+    assert.equal((await ask()).searxng,true)
+    const d=await ask({topic:'Vote',position:'Pour',model})
+    const checked=await ask({id:d.id,version:1,input:'/vérifie',model})
+    if(works)assert.equal(checked.observer[0].checks[0].verdict,'Confirmé')
+    else assert.match(checked.error,/^La recherche de ce serveur est indisponible\./)
+    assert.doesNotMatch(bodies.join(),/searxng\.(down\.)?invalid|8888/)
+  }
 })

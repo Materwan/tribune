@@ -3,7 +3,7 @@
 ## Project Structure
 
 - `server.mjs` serves HTTP requests, gives each browser a private history, and stores debates in SQLite. Register new public assets in its `files` map.
-- `ai.mjs` handles the AI providers, model discovery, debate prompts, reviews, and Brave Search fact-checking.
+- `ai.mjs` handles the AI providers, model discovery, debate prompts, reviews, and fact-checking with Brave Search or SearXNG.
 - `public/` contains the browser interface. Edit `index.html` for markup, `style.css` for layout, `app.js` for interactions, and `art.js` for SVG illustrations.
 - `README.md` covers setup and deployment. `TODO.md` describes the original design and future ideas.
 
