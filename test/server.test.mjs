@@ -218,19 +218,30 @@ test('keeps each browser’s debates private',async t=>{
   assert.deepEqual(await alice.get('/api'),{list:[]})
 })
 
-test('sets a protected identity cookie, renews it and replaces a malformed one',async t=>{
+test('creates a protected identity cookie on POST only, renews it and replaces a malformed one',async t=>{
   const {url}=await start(t)
   const format=/^tribune_id=([\w-]{43}); Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000$/
-  const cookie=async header=>(await fetch(url+'/api',{headers:header===undefined?{}:{Cookie:header}})).headers.get('set-cookie')
-  const first=await cookie()
+  const visit=(header,options,path='/api')=>fetch(url+path,{...options,headers:{...header&&{Cookie:header},...options?.headers}})
+  const cookie=async(header,options)=>(await visit(header,options)).headers.get('set-cookie')
+  const post={method:'POST',headers:{Origin:url,'Content-Type':'application/json'},body:'{}'}
+  const first=await cookie('',post)
   assert.match(first,format)
   const own=first.split(';')[0]
   assert.equal(await cookie(own),first)
+  assert.equal(await cookie(own,post),first)
   assert.equal(await cookie('other=a=b; xtribune_id=1; '+own+'; last'),first)
   for(const bad of ['tribune_id=short',own+'x','x'+own,'tribune_id='+'!'.repeat(43)]){
-    const fresh=await cookie(bad)
+    assert.equal(await cookie(bad),null)
+    const fresh=await cookie(bad,post)
     assert.match(fresh,format)
     assert.notEqual(fresh,first)
+  }
+  // another site's link arrives without the cookie: an answer that set one would replace the visitor's own
+  for(const [path,body] of [['/api',{list:[]}],['/api/none',null]]){
+    const r=await visit('',{},path)
+    assert.equal(r.status,200)
+    assert.equal(r.headers.get('set-cookie'),null)
+    assert.deepEqual(await r.json(),body)
   }
   assert.equal((await fetch(url+'/')).headers.get('set-cookie'),null)
   const refused=await fetch(url+'/api',{method:'POST',headers:{Origin:'http://evil.example','Content-Type':'application/json'},body:'{}'})

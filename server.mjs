@@ -59,8 +59,10 @@ const handle=async(req,res)=>{
   const cookie=(name,value)=>new RegExp('(?:^|;) *'+name+'=('+value+') *(?:;|$)').exec(req.headers.cookie)?.[1]
   const setCookie=(name,value,age=2592000)=>res.appendHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+age)
   // the cookie names the browser; only its hash is stored, so a leaked database gives no access
-  function identify(){
-    const token=cookie('tribune_id','[\\w-]{43}')||randomBytes(32).toString('base64url')
+  // only a POST, whose origin is checked, may create one: a link from another site arrives without the cookie and would replace it
+  function identify(create){
+    const token=cookie('tribune_id','[\\w-]{43}')||(create?randomBytes(32).toString('base64url'):null)
+    if(!token)return null
     setCookie('tribune_id',token)
     return createHash('sha256').update(token).digest('hex')
   }
@@ -126,7 +128,7 @@ const handle=async(req,res)=>{
     return send({error:explain(e,lang)},502)
   }
   if(req.method!=='POST'||path!=='/api'||req.headers.origin!==site.origin||req.headers['content-type']!=='application/json')return send({},403)
-  const owner=identify()
+  const owner=identify(true)
   // lang is the interface language, for error messages; a debate keeps its own in d.lang
   let held,emit,lang='fr'
   try{
