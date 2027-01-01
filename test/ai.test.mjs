@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import {copyFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {ask,debate,observe,verify} from '../ai.mjs'
+import {ask,debate,models,observe,providers,verify} from '../ai.mjs'
 
-process.env.OPENCODE_API_KEY='test'
-process.env.BRAVE_API_KEY='test'
+delete process.env.PROVIDER_URL
+delete process.env.PROVIDER_NAME
+// a fresh Brave key each time: searches are only spaced out for the same key
+let braves=0
+const go=()=>({provider:'go',key:'test',brave:'brave-'+braves++,model:'m'})
 const realFetch=globalThis.fetch
 
 // raw.extract and raw.check replace the model replies (a string is sent as is)
@@ -15,12 +18,12 @@ function stub(url,verdict,raw={}){
   globalThis.fetch=async u=>{
     const json=data=>({ok:true,json:async()=>data})
     if(String(u).includes('brave'))return json({web:{results:[{title:'t',url,description:'extrait'}]}})
-    const reply=calls++===0?(raw.extract??{claims:[{role:'assistant',fact:'f',query:'q',contre:'c'}]}):(raw.check??{verdict,reason:'r',indices:[0]})
+    const reply=calls++===0?(raw.extract??{claims:[{role:'assistant',fact:'f',query:'q'}]}):(raw.check??{verdict,reason:'r',indices:[0]})
     const content=typeof reply==='string'?reply:JSON.stringify(reply)
     return json({choices:[{message:{content},finish_reason:'stop'}]})
   }
 }
-const run=()=>verify('m',[{role:'assistant',content:'x'}])
+const run=()=>verify(go(),[{role:'assistant',content:'x'}])
 
 test('Confirmé without a reliable source becomes Introuvable',async t=>{
   t.after(()=>{globalThis.fetch=realFetch})
@@ -50,14 +53,14 @@ test('streams visible content across SSE and UTF-8 chunk boundaries',async t=>{
     }}))
   }
   const deltas=[]
-  assert.equal(await ask('m','s',[],undefined,delta=>deltas.push(delta)),'Débat ouvert.')
+  assert.equal(await ask(go(),'s',[],undefined,delta=>deltas.push(delta)),'Débat ouvert.')
   assert.deepEqual(deltas,['Débat',' ouvert.'])
 })
 
 test('rejects a stream cut off before completion',async t=>{
   t.after(()=>{globalThis.fetch=realFetch})
   globalThis.fetch=async()=>new Response('data: {"choices":[{"delta":{"content":"Début"}}]}\n\n')
-  await assert.rejects(ask('m','s',[],undefined,()=>{}),/Réponse incomplète/)
+  await assert.rejects(ask(go(),'s',[],undefined,()=>{}),/Réponse incomplète/)
 })
 
 test('rejects when the claim extraction is malformed JSON',async t=>{
@@ -120,13 +123,13 @@ function stubBilan(replies,braveOk=true){
   return seen
 }
 const claim=fact=>({role:'user',fact,query:'q'})
-const debated={model:'m',turns:[{role:'user',content:'x'}],observer:[{role:'check',checks:[{role:'user',fact:'déjà',verdict:'Faux',reason:'r',evidence:[]}]}]}
+const debated={turns:[{role:'user',content:'x'}],observer:[{role:'check',checks:[{role:'user',fact:'déjà',verdict:'Faux',reason:'r',evidence:[]}]}]}
 
 test('/bilan checks at most two new claims per side and reuses earlier verdicts',async t=>{
   t.after(()=>{globalThis.fetch=realFetch})
   const verdict={verdict:'Confirmé',reason:'r',indices:[0]}
   const seen=stubBilan([{claims:[claim('déjà'),claim('a'),claim('a'),claim('b'),claim('c')]},verdict,verdict,'Bilan.'])
-  const result=await observe(debated,'/bilan')
+  const result=await observe(go(),debated,'/bilan')
   assert.deepEqual(result.checks.map(c=>[c.fact,c.verdict]),[['a','Introuvable'],['b','Introuvable']])
   assert.equal(seen.searches,2)
   assert.equal(result.content,'Bilan.')
@@ -137,36 +140,31 @@ test('/bilan is still produced and says so when a search fails',async t=>{
   t.after(()=>{globalThis.fetch=realFetch})
   stubBilan([{claims:[claim('a')]},'Bilan.'],false)
   const deltas=[]
-  const result=await observe(debated,'/bilan',delta=>deltas.push(delta))
+  const result=await observe(go(),debated,'/bilan',delta=>deltas.push(delta))
   assert.match(result.content,/^La vérification des faits a échoué.*Bilan\.$/s)
   assert.equal(deltas.join(''),result.content)
   assert.deepEqual(result.checks,[])
 })
 
 test('/bilan without a Brave key makes no check',async t=>{
-  // a copy outside the project has no .env to read the key from
-  const dir=mkdtempSync(join(tmpdir(),'tribune-'))
-  const key=process.env.BRAVE_API_KEY
-  delete process.env.BRAVE_API_KEY
-  t.after(()=>{globalThis.fetch=realFetch;process.env.BRAVE_API_KEY=key;rmSync(dir,{recursive:true})})
-  copyFileSync(join(import.meta.dirname,'..','ai.mjs'),join(dir,'ai.mjs'))
-  const ai=await import(join(dir,'ai.mjs'))
+  t.after(()=>{globalThis.fetch=realFetch})
   const seen=stubBilan(['Bilan.'])
-  assert.deepEqual(await ai.observe(debated,'/bilan'),{role:'review',content:'Bilan.',checks:[]})
+  assert.deepEqual(await observe({...go(),brave:''},debated,'/bilan'),{role:'review',content:'Bilan.',checks:[]})
   assert.equal(seen.inputs.length,1)
+  await assert.rejects(verify({...go(),brave:''},[]),/clé Brave Search sur le site/)
 })
 
 test('guess first marks new checks and keeps unguessed verdicts from the models',async t=>{
   t.after(()=>{globalThis.fetch=realFetch})
   stub('https://www.insee.fr/a','Confirmé')
-  const checked=await observe({model:'m',turns:[{role:'assistant',content:'x'}]},'/vérifie',undefined,undefined,true)
+  const checked=await observe(go(),{turns:[{role:'assistant',content:'x'}]},'/vérifie',undefined,undefined,true)
   assert.equal(checked.checks[0].guess,null)
 
   const secret=fact=>({role:'user',fact,verdict:'Faux',reason:'secret',evidence:[{url:'https://secret.example',text:'secret'}],guess:null})
-  const d={model:'m',turns:[{role:'user',content:'x'}],observer:[{role:'check',checks:[secret('caché')]}]}
+  const d={turns:[{role:'user',content:'x'}],observer:[{role:'check',checks:[secret('caché')]}]}
   const verdict={verdict:'Confirmé',reason:'secret',indices:[0]}
   const seen=stubBilan([{claims:[claim('nouveau')]},verdict,'Bilan.'])
-  const review=await observe(d,'/bilan',undefined,undefined,true)
+  const review=await observe(go(),d,'/bilan',undefined,undefined,true)
   assert.equal(review.checks[0].guess,null)
   const sent=JSON.parse(seen.inputs.at(-1))
   assert.deepEqual(sent.vérifications,['caché','nouveau'].map(fact=>({role:'user',fact,enAttente:true})))
@@ -178,7 +176,7 @@ test('guess first marks new checks and keeps unguessed verdicts from the models'
     if(!String(u).includes('brave'))context??=JSON.parse(options.body).messages[1].content
     return stubbed(u,options)
   }
-  await observe(d,'question')
+  await observe(go(),d,'question')
   assert.match(context,/caché/)
   assert.doesNotMatch(context,/secret|Faux/)
   assert.equal(chat.inputs.length,2)
@@ -204,17 +202,17 @@ function stubEnglish(url,verdict,reply='Answer.'){
 
 test('an English debate gets English prompts, labels, search and verdict codes',async t=>{
   t.after(()=>{globalThis.fetch=realFetch})
-  const d={model:'m',lang:'en',topic:'Vote',position:'For',turns:[{role:'assistant',content:'x'}]}
+  const d={lang:'en',topic:'Vote',position:'For',turns:[{role:'assistant',content:'x'}]}
   const seen=stubEnglish('https://www.cdc.gov/a','False')
-  await debate(d,'')
+  await debate(go(),d,'')
   assert.match(seen.system[0],/^In English.*political opponent/)
   assert.equal(seen.data[0],'x\nOpen the debate.')
-  const {checks}=await observe(d,'/vérifie')
+  const {checks}=await observe(go(),d,'/vérifie')
   assert.deepEqual(seen.search,['en'])
   assert.deepEqual([checks[0].verdict,checks[0].evidence[0].kind],['Faux','primaire'])
   assert.match(seen.data.at(-1),/"claim":"f".*"kind":"official"/)
   d.observer=[{role:'check',checks:[{...checks[0],guess:'Vrai'},{...checks[0],fact:'hidden',reason:'secret',guess:null}]}]
-  await observe(d,'question')
+  await observe(go(),d,'question')
   const context=seen.data.at(-2)
   assert.match(context,/"topic":"Vote".*"verdict":"False".*"guess":"True".*"fact":"hidden","pending":true/)
   assert.doesNotMatch(context,/secret|Faux|Confirmé|sujet|enAttente/)
@@ -234,7 +232,7 @@ test('English sources match exact hosts and paths, for English debates only',asy
   ]
   for(const [lang,url,kind] of cases){
     stubEnglish(url,lang==='en'?'Debated':'Débattu')
-    const [check]=await verify('m',[{role:'assistant',content:'x'}],undefined,lang)
+    const [check]=await verify(go(),[{role:'assistant',content:'x'}],undefined,lang)
     assert.equal(check.evidence[0].kind,kind,url)
   }
 })
@@ -247,6 +245,156 @@ test('the /review warning follows the debate language, French stays the default'
     const content=/^Extract|^Extrais/.test(system)?'{"claims":[{"role":"user","fact":"a","query":"q"}]}':'Review.'
     return Response.json({choices:[{message:{content},finish_reason:'stop'}]})
   }
-  assert.match((await observe({...debated,lang:'en'},'/bilan')).content,/^Fact-checking failed/)
-  assert.match((await observe(debated,'/bilan')).content,/^La vérification des faits a échoué/)
+  assert.match((await observe(go(),{...debated,lang:'en'},'/bilan')).content,/^Fact-checking failed/)
+  assert.match((await observe(go(),debated,'/bilan')).content,/^La vérification des faits a échoué/)
+})
+
+// records each request; reply(url) is the JSON answered
+function record(reply=()=>({choices:[{message:{content:'ok'},finish_reason:'stop'}]})){
+  const seen=[]
+  globalThis.fetch=async (url,options)=>{
+    seen.push({url:String(url),headers:options.headers,body:options.body&&JSON.parse(options.body)})
+    return Response.json(reply(String(url)))
+  }
+  return seen
+}
+
+test('each provider has its URLs, key header, output limit and extras',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const cases=[
+    ['go','https://opencode.ai/inference/go/openai/v1','https://opencode.ai/inference/go/v1/models','max_tokens'],
+    ['openai','https://api.openai.com/v1',,'max_completion_tokens'],
+    ['mistral','https://api.mistral.ai/v1',,'max_tokens'],
+    ['openrouter','https://openrouter.ai/api/v1',,'max_completion_tokens'],
+    ['groq','https://api.groq.com/openai/v1',,'max_completion_tokens'],
+    ['deepseek','https://api.deepseek.com',,'max_tokens']
+  ]
+  assert.deepEqual(Object.keys(providers()),cases.map(c=>c[0]))
+  for(const [provider,url,catalog=url+'/models',limit] of cases){
+    const ai={provider,key:'urls-'+provider,model:'m'}
+    const seen=record(u=>u.endsWith('/models')?{data:[{id:'gpt-x',type:'chat',api:{'chat-completions':true},capabilities:{completion_chat:true},architecture:{output_modalities:['text']}}]}:{choices:[{message:{content:'ok'},finish_reason:'stop'}]})
+    assert.deepEqual(await models(ai),[{id:'gpt-x',name:'gpt-x'}],provider)
+    await ask(ai,'s',[],'session')
+    const [list,chat]=seen
+    assert.deepEqual([list.url,chat.url],[catalog,url+'/chat/completions'])
+    assert.equal(list.headers.Authorization,'Bearer urls-'+provider)
+    assert.equal(chat.headers.Authorization,'Bearer urls-'+provider)
+    assert.equal(chat.headers['x-opencode-session'],provider==='go'?'session':undefined)
+    assert.deepEqual(chat.body,{model:'m',messages:[{role:'system',content:'s'}],[limit]:5000,stream:false,...provider==='openrouter'&&{provider:{data_collection:'deny'}}})
+  }
+})
+
+test('each model list keeps only chat models, once, sorted except for go',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const ids=async (provider,data)=>{
+    record(()=>({data:data.map(m=>typeof m==='string'?{id:m}:m)}))
+    return (await models({provider,key:'filter'})).map(m=>m.id)
+  }
+  const chat={type:'chat',api:{'chat-completions':true}}
+  assert.deepEqual(await ids('go',[{id:'z',...chat},{id:'a',...chat},{id:'t',...chat,go:{training:true}},{id:'i',type:'image'},{id:'n',type:'chat'}]),['z','a'])
+  assert.deepEqual(await ids('openai',['o3','gpt-5','chatgpt-4o','dall-e-3','whisper-1','omni-moderation','gpt-audio','gpt-realtime','gpt-4o-transcribe','gpt-4o-mini-tts','gpt-image-1','gpt-3.5-turbo-instruct','gpt-5-codex','gpt-4o-search-preview','o3-deep-research','gpt-5-pro','o1-pro-2025']),['chatgpt-4o','gpt-5','o3'])
+  assert.deepEqual(await ids('mistral',[{id:'b',capabilities:{completion_chat:true}},{id:'a',capabilities:{completion_chat:true}},{id:'b',capabilities:{completion_chat:true}},{id:'embed',capabilities:{completion_chat:false}}]),['a','b'])
+  const out=(id,...output_modalities)=>({id,architecture:{output_modalities}})
+  assert.deepEqual(await ids('openrouter',[out('t','text'),out('both','text','image'),out('i','image'),out('t:batch','text'),'none']),['t'])
+  assert.deepEqual(await ids('groq',['a',{id:'off',active:false},'whisper-large','x-tts','orpheus-v1','llama-guard']),['a'])
+  assert.deepEqual(await ids('deepseek',[{id:'b',name:'A'},{id:'a',name:'B'}]),['b','a'])
+})
+
+test('Mistral content chunks keep only the text, streamed or not',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const ai={provider:'mistral',key:'k',model:'m'}
+  const chunks=text=>[{type:'thinking',thinking:[{type:'text',text:'privé'}]},{type:'text',text}]
+  record(()=>({choices:[{message:{content:chunks('Oui.')},finish_reason:'stop'}]}))
+  assert.equal(await ask(ai,'s',[]),'Oui.')
+  const event=(content,finish_reason)=>'data: '+JSON.stringify({choices:[{delta:{content},finish_reason}]})+'\n\n'
+  globalThis.fetch=async()=>new Response(event([chunks('')[0]])+event(chunks('Dé'))+event('bat','stop'))
+  const deltas=[]
+  assert.equal(await ask(ai,'s',[],undefined,delta=>deltas.push(delta)),'Débat')
+  assert.deepEqual(deltas,['Dé','bat'])
+})
+
+test('a refused key and other failures name the provider, and are not cached',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const ai={provider:'mistral',key:'secret-key',model:'m'}
+  let status
+  globalThis.fetch=async()=>new Response('',{status})
+  for(const call of [()=>ask(ai,'s',[]),()=>models(ai)]){
+    status=401
+    await assert.rejects(call(),/^Error: Mistral a refusé la clé\. Vérifiez-la\.$/)
+    for(status of [403,503])await assert.rejects(call(),new RegExp('^Error: Mistral \\('+status+'\\)\\.'))
+  }
+  globalThis.fetch=async()=>{throw TypeError('down')}
+  await assert.rejects(models(ai),/^Error: Mistral est injoignable/)
+  record(()=>({data:[]}))
+  await assert.rejects(models(ai),/^Error: Mistral ne propose aucun modèle/)
+  record(()=>({data:[{id:'a',capabilities:{completion_chat:true}}]}))
+  assert.equal((await models(ai)).length,1)
+})
+
+test('the model list is cached per provider and key',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const seen=record(()=>({data:[{id:'a'}]}))
+  for(const [provider,key] of [['deepseek','one'],['deepseek','one'],['deepseek','two'],['groq','one'],['deepseek','one']])await models({provider,key})
+  assert.equal(seen.length,3)
+})
+
+test('an expired model list survives a failed refresh, not a refused key',async t=>{
+  const now=Date.now
+  t.after(()=>{globalThis.fetch=realFetch;Date.now=now})
+  const ai={provider:'deepseek',key:'stale'}
+  record(()=>({data:[{id:'a'}]}))
+  const list=await models(ai)
+  Date.now=()=>now()+3600001
+  for(const reply of [async()=>new Response('',{status:503}),async()=>{throw TypeError('down')},async()=>Response.json({data:[]})]){
+    globalThis.fetch=reply
+    assert.deepEqual(await models(ai),list)
+  }
+  globalThis.fetch=async()=>new Response('',{status:401})
+  await assert.rejects(models(ai),/a refusé la clé/)
+})
+
+test('the custom provider exists only with PROVIDER_URL, and its key is optional',async t=>{
+  // a copy outside the project has no .env to read PROVIDER_URL from
+  const dir=mkdtempSync(join(tmpdir(),'tribune-'))
+  t.after(()=>{globalThis.fetch=realFetch;delete process.env.PROVIDER_URL;delete process.env.PROVIDER_NAME;rmSync(dir,{recursive:true})})
+  copyFileSync(join(import.meta.dirname,'..','ai.mjs'),join(dir,'ai.mjs'))
+  const copy=await import(join(dir,'ai.mjs'))
+  const ai={provider:'custom',key:'',model:'m'}
+  assert.ok(!('custom' in copy.providers()))
+  await assert.rejects(copy.ask(ai,'s',[]),/Ajoutez la clé/)
+  await assert.rejects(copy.ask({...ai,provider:'constructor',key:'k'},'s',[]),/Ajoutez la clé/)
+  await assert.rejects(copy.ask({...ai,provider:'openai'},'s',[]),/Ajoutez la clé/)
+  process.env.PROVIDER_URL='http://127.0.0.1:11434/v1/'
+  assert.equal(copy.providers().custom.name,'Local')
+  process.env.PROVIDER_NAME='Maison'
+  assert.equal(copy.providers().custom.name,'Maison')
+  const seen=record(u=>u.endsWith('/models')?{data:[{id:'llama'}]}:{choices:[{message:{content:'ok'},finish_reason:'stop'}]})
+  await copy.models(ai)
+  await copy.ask(ai,'s',[])
+  await copy.ask({...ai,key:'k'},'s',[])
+  assert.deepEqual(seen.map(r=>r.url),['models','chat/completions','chat/completions'].map(p=>'http://127.0.0.1:11434/v1/'+p))
+  assert.deepEqual(seen.map(r=>r.headers.Authorization),[undefined,undefined,'Bearer k'])
+  assert.equal(seen[1].body.max_tokens,5000)
+})
+
+test('searches are spaced out for one Brave key, not across keys',async t=>{
+  t.after(()=>{globalThis.fetch=realFetch})
+  const claims={claims:[{role:'assistant',fact:'f',query:'q',contre:'c'}]}
+  const times=async ai=>{
+    const seen=[]
+    stub('https://www.insee.fr/a','Confirmé',{extract:claims})
+    const stubbed=globalThis.fetch
+    globalThis.fetch=(u,options)=>{
+      if(String(u).includes('brave'))seen.push(Date.now())
+      return stubbed(u,options)
+    }
+    await verify(ai,[{role:'assistant',content:'x'}])
+    return seen
+  }
+  const ai=go()
+  const [first,second]=await times(ai)
+  assert.ok(second-first>=1000)
+  const start=Date.now()
+  const [other]=await times(go())
+  assert.ok(other-start<500)
 })

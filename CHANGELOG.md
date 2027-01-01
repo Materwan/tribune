@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Breaking:** each user brings their own AI and Brave Search keys, kept in a cookie. `OPENCODE_API_KEY` and `BRAVE_API_KEY` are no longer read, even for the installer. The server never stores or logs keys.
+- Add OpenAI, Mistral, OpenRouter, Groq and DeepSeek as providers next to OpenCode Go.
+- Add optional `PROVIDER_URL` and `PROVIDER_NAME` variables to offer another OpenAI-compatible provider, such as a local model.
+- A model list that cannot be loaded is now reported as an error instead of being replaced by a built-in model.
 - **Breaking: all saved debates are permanently deleted** at the first start after upgrading, without a backup. They were shared by everyone and belong to no browser.
 - Give each browser its own private history, identified by an `HttpOnly`, `Secure`, `SameSite=Strict` cookie that lasts 30 days from its last use. The database stores only a hash of it.
 - **Breaking:** remove the single-account Tailscale check and the `OWNER` variable. Anyone who can reach the port can use Tribune.

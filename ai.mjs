@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {parseEnv} from 'node:util'
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import {join} from 'node:path'
 
 function config(){
@@ -9,13 +9,18 @@ function config(){
 }
 // every message a user can read, as [French, English]; {} is the HTTP status
 const errors={
-  noKey:['Clé OpenCode Go manquante.','OpenCode Go key is missing.'],
-  provider:['OpenCode Go ({}). Réessayez ou changez de modèle.','OpenCode Go ({}). Try again or choose another model.'],
+  noKey:['Ajoutez la clé de votre fournisseur d’IA sur le site.','Add your AI provider key on the site.'],
+  refused:['{} a refusé la clé. Vérifiez-la.','{} refused the key. Check it.'],
+  provider:['{}. Réessayez ou changez de modèle.','{}. Try again or choose another model.'],
+  unreachable:['{} est injoignable. Réessayez dans un instant.','{} cannot be reached. Try again in a moment.'],
+  noModels:['{} ne propose aucun modèle.','{} offers no model.'],
   incomplete:['Réponse incomplète. Réessayez ou changez de modèle.','Incomplete answer. Try again or choose another model.'],
-  interrupted:['OpenCode Go a interrompu la réponse. Réessayez ou changez de modèle.','OpenCode Go interrupted the answer. Try again or choose another model.'],
+  interrupted:['{} a interrompu la réponse. Réessayez ou changez de modèle.','{} interrupted the answer. Try again or choose another model.'],
   unreadable:['Analyse illisible. Relancez la vérification.','Unreadable analysis. Run the check again.'],
   brave:['Brave Search ({}). Vérifiez la clé et le quota.','Brave Search ({}). Check the key and the quota.'],
-  noBraveKey:['Ajoutez BRAVE_API_KEY dans le fichier .env du projet pour activer la recherche.','Add BRAVE_API_KEY to the project’s .env file to enable search.'],
+  noBraveKey:['Ajoutez une clé Brave Search sur le site pour activer la recherche.','Add a Brave Search key on the site to enable search.'],
+  badProvider:['Fournisseur inconnu.','Unknown provider.'],
+  badKey:['Clé invalide : 500 caractères au plus, sans espaces ni accents.','Invalid key: at most 500 characters, without spaces or accented letters.'],
   noDebate:['Débat introuvable.','Debate not found.'],
   busy:['Une réponse est déjà en cours.','A reply is already in progress.'],
   stale:['Ce débat a changé. Rouvrez-le depuis l’historique.','This debate has changed. Reopen it from the history.'],
@@ -29,35 +34,76 @@ const errors={
 export const say=(key,lang,arg)=>errors[key][lang==='en'?1:0].replace('{}',arg)
 const fail=(key,arg)=>Object.assign(Error(say(key,'fr',arg)),{key,arg})
 const go='https://opencode.ai/inference/go'
-const fallback='deepseek-v4.1-flash'
-let catalog=[{id:fallback,name:'DeepSeek V4.1 Flash'}], expires=0
-export async function models(){
-  if(Date.now()>expires){
-    expires=Date.now()+60000
-    try {
-      const r=await fetch(go+'/v1/models',{signal:AbortSignal.timeout(6000)})
-      const list=(await r.json()).data.filter(m=>m.type==='chat' && m.api?.['chat-completions'] && !m.go?.training).map(({id,name})=>({id,name}))
-      if(list.length){catalog=list; expires=Date.now()+3600000}
-    } catch {}
-  }
-  return catalog
+// url is the chat/completions base; keep filters the model list, limit names the output cap
+const known={
+  go:{name:'OpenCode Go',url:go+'/openai/v1',catalog:go+'/v1/models',link:'https://opencode.ai/go',limit:'max_tokens',unsorted:true,
+    headers:session=>({'x-opencode-session':session}),keep:m=>m.type==='chat'&&m.api?.['chat-completions']&&!m.go?.training},
+  openai:{name:'OpenAI',url:'https://api.openai.com/v1',link:'https://platform.openai.com/api-keys',limit:'max_completion_tokens',
+    keep:m=>/^(gpt-|chatgpt-|o\d)/.test(m.id)&&!/audio|realtime|transcribe|tts|image|instruct|codex|search|deep-research|-pro/.test(m.id)},
+  mistral:{name:'Mistral',url:'https://api.mistral.ai/v1',link:'https://console.mistral.ai/api-keys',limit:'max_tokens',keep:m=>m.capabilities?.completion_chat},
+  openrouter:{name:'OpenRouter',url:'https://openrouter.ai/api/v1',link:'https://openrouter.ai/keys',limit:'max_completion_tokens',
+    body:{provider:{data_collection:'deny'}},keep:m=>String(m.architecture?.output_modalities)==='text'&&!m.id.endsWith(':batch')},
+  groq:{name:'Groq',url:'https://api.groq.com/openai/v1',link:'https://console.groq.com/keys',limit:'max_completion_tokens',
+    keep:m=>m.active!==false&&!/whisper|tts|orpheus|guard/i.test(m.id)},
+  deepseek:{name:'DeepSeek',url:'https://api.deepseek.com',link:'https://platform.deepseek.com/api_keys',limit:'max_tokens'}
 }
-export async function ask(model,system,messages,session=randomUUID(),onDelta){
-  const key=process.env.OPENCODE_API_KEY || config().OPENCODE_API_KEY
-  if(!key) throw fail('noKey')
-  const r=await fetch(go+'/openai/v1/chat/completions',{
+const setting=name=>process.env[name] || config()[name]
+export function providers(){
+  const url=setting('PROVIDER_URL')
+  if(!url)return known
+  return {...known,custom:{name:setting('PROVIDER_NAME')||'Local',url:url.replace(/\/+$/,''),link:'',limit:'max_tokens',optional:true}}
+}
+function provider(ai){
+  const all=providers()
+  const p=Object.hasOwn(all,ai.provider)?all[ai.provider]:undefined
+  if(!p || !ai.key&&!p.optional)throw fail('noKey')
+  return p
+}
+const auth=key=>key?{Authorization:'Bearer '+key}:{}
+const refusal=(p,status)=>status===401?fail('refused',p.name):fail('provider',p.name+' ('+status+')')
+// keys are secrets: maps hold only their hash
+const hash=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+const catalogs=new Map()
+export async function models(ai){
+  const p=provider(ai)
+  const id=hash(ai.provider,ai.key)
+  const cached=catalogs.get(id)
+  if(cached?.expires>Date.now())return cached.list
+  let list
+  try{
+    const r=await fetch(p.catalog||p.url+'/models',{headers:auth(ai.key),signal:AbortSignal.timeout(6000)})
+    if(!r.ok)throw refusal(p,r.status)
+    const {data}=await r.json()
+    // some providers repeat ids
+    list=[...new Map(data.filter(p.keep||Boolean).map(m=>[m.id,{id:m.id,name:m.name||m.id}])).values()]
+    if(!list.length)throw fail('noModels',p.name)
+  }catch(e){
+    // an expired list beats none, unless the key is now refused
+    if(cached&&e.key!=='refused')return cached.list
+    throw e.key?e:fail('unreachable',p.name)
+  }
+  if(!p.unsorted)list.sort((a,b)=>a.name.localeCompare(b.name))
+  if(catalogs.size>=100)catalogs.clear()
+  catalogs.set(id,{list,expires:Date.now()+3600000})
+  return list
+}
+// reasoning models may split content into chunks; only the text ones are the answer
+const visible=content=>Array.isArray(content)?content.filter(c=>c?.type==='text').map(c=>c.text).join(''):content
+export async function ask(ai,system,messages,session=randomUUID(),onDelta){
+  const p=provider(ai)
+  const r=await fetch(p.url+'/chat/completions',{
     method:'POST',signal:AbortSignal.timeout(150000),
-    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','x-opencode-session':session},
-    body:JSON.stringify({model,messages:[{role:'system',content:system},...messages],max_tokens:5000,stream:!!onDelta})
+    headers:{...auth(ai.key),'Content-Type':'application/json',...p.headers?.(session)},
+    body:JSON.stringify({model:ai.model,messages:[{role:'system',content:system},...messages],[p.limit]:5000,stream:!!onDelta,...p.body})
   })
-  if(!r.ok) throw fail('provider',r.status)
-  if(onDelta)return readCompletion(r.body,onDelta)
+  if(!r.ok) throw refusal(p,r.status)
+  if(onDelta)return readCompletion(r.body,onDelta,p.name)
   const result=(await r.json()).choices?.[0]
-  const answer=result?.message?.content?.trim()
+  const answer=visible(result?.message?.content)?.trim()
   if(!answer || result.finish_reason==='length') throw fail('incomplete')
   return answer
 }
-async function readCompletion(body,onDelta){
+async function readCompletion(body,onDelta,name){
   let buffer='',answer='',finish
   for await(const chunk of body.pipeThrough(new TextDecoderStream())){
     buffer+=chunk
@@ -67,10 +113,10 @@ async function readCompletion(body,onDelta){
       const data=event.split(/\r?\n/).filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trimStart()).join('\n')
       if(!data || data==='[DONE]')continue
       const payload=JSON.parse(data)
-      if(payload.error)throw fail('interrupted')
+      if(payload.error)throw fail('interrupted',name)
       const choice=payload.choices?.[0]
       if(choice?.finish_reason)finish=choice.finish_reason
-      const delta=choice?.delta?.content
+      const delta=visible(choice?.delta?.content)
       if(typeof delta==='string' && delta){answer+=delta;onDelta(delta)}
     }
   }
@@ -127,27 +173,27 @@ const json=(data,lang)=>JSON.stringify(data,lang==='en'?english:undefined)
 function transcript(d){
   return d.turns.filter(t=>['assistant','user'].includes(t.role)).map(({role,content})=>({role,content}))
 }
-export async function debate(d,input,onDelta){
+export async function debate(ai,d,input,onDelta){
   const t=text(d.lang)
   const messages=transcript(d)
   const system=t.style+t.opponent(JSON.stringify([d.topic,d.position]))
   messages.push({role:'user',content:input || t.opening})
-  return ask(d.model,system,messages,d.id,onDelta)
+  return ask(ai,system,messages,d.id,onDelta)
 }
 // guess:null marks a claim the user has not guessed yet; models only get its text
 const hide=(checks,guessFirst)=>guessFirst?checks.map(c=>({...c,guess:null})):checks
 const withheld=c=>c.guess===null?{role:c.role,fact:c.fact,enAttente:true}:c
-export async function observe(d,input,onDelta,onTool,guessFirst){
+export async function observe(ai,d,input,onDelta,onTool,guessFirst){
   const messages=transcript(d)
-  if(input==='/bilan')return review(d,messages,onDelta,onTool,guessFirst)
-  if(input==='/vérifie')return {role:'check',checks:hide(await verify(d.model,messages.slice(-2),onTool,d.lang),guessFirst)}
+  if(input==='/bilan')return review(ai,d,messages,onDelta,onTool,guessFirst)
+  if(input==='/vérifie')return {role:'check',checks:hide(await verify(ai,messages.slice(-2),onTool,d.lang),guessFirst)}
   const t=text(d.lang)
   const history=[...d.turns.filter(t=>t.role==='check'||t.role==='review'),...(d.observer||[])].map(turn=>turn.checks?{...turn,checks:turn.checks.map(withheld)}:turn)
   const context={sujet:d.topic,position:d.position,débat:messages,historique:history}
-  const key=braveKey()
+  const key=ai.brave
   const sources=[]
   if(key){
-    const {queries}=await structured(d.model,t.queries,{...context,question:input},d.lang)
+    const {queries}=await structured(ai,t.queries,{...context,question:input},d.lang)
     const seen=new Set()
     for(const query of [...new Set(Array.isArray(queries)?queries:[])].filter(q=>typeof q==='string'&&q.trim()).slice(0,2)){
       const results=await search(key,query.trim().slice(0,300),onTool,d.lang)
@@ -159,32 +205,31 @@ export async function observe(d,input,onDelta,onTool,guessFirst){
     }
   }
   const system=t.style+t.observer+t.noSpoiler
-  const content=await ask(d.model,system,[
+  const content=await ask(ai,system,[
     {role:'user',content:json({...context,rechercheDisponible:!!key,sources:sources.map((source,i)=>({numéro:i+1,...source}))},d.lang)},
     {role:'user',content:input}
   ],undefined,onDelta)
   return {role:'assistant',content,sources:sources.map(({title,url,kind},i)=>({title,url,kind,number:i+1})).filter(s=>content.includes('['+s.number+']'))}
 }
 const roles=['user','assistant']
-async function review(d,messages,onDelta,onTool,guessFirst){
+async function review(ai,d,messages,onDelta,onTool,guessFirst){
   const earlier=[...d.turns,...(d.observer||[])].flatMap(t=>t.checks||[])
   const t=text(d.lang)
-  const found=await newChecks(d.model,messages,earlier,onTool,d.lang)
+  const found=await newChecks(ai,messages,earlier,onTool,d.lang)
   const {failed}=found, checks=hide(found.checks,guessFirst)
   // the warning is written by the code so the model cannot omit it
   const warning=failed?t.failed:''
   if(warning)onDelta?.(warning)
   const data={débat:messages,vérifications:[...earlier,...checks].map(withheld).map(({role,fact,verdict,reason,enAttente})=>({role,fact,verdict,reason,enAttente})),vérificationÉchouée:!!failed}
-  const content=await ask(d.model,t.style+t.review+t.noSpoiler,[{role:'user',content:json(data,d.lang)}],undefined,onDelta)
+  const content=await ask(ai,t.style+t.review+t.noSpoiler,[{role:'user',content:json(data,d.lang)}],undefined,onDelta)
   return {role:'review',content:warning+content,checks}
 }
 // at most two new claims per side: each costs two searches and one model call
-async function newChecks(model,messages,earlier,onTool,lang){
-  const key=braveKey()
+async function newChecks(ai,messages,earlier,onTool,lang){
   const checks=[]
-  if(!key)return {checks}
+  if(!ai.brave)return {checks}
   try{
-    const claims=await extract(model,text(lang).allClaims,{débat:messages,déjàVérifiés:earlier.map(c=>c.fact)},lang)
+    const claims=await extract(ai,text(lang).allClaims,{débat:messages,déjàVérifiés:earlier.map(c=>c.fact)},lang)
     const seen=new Set(earlier.map(c=>String(c.fact).trim()))
     for(const role of roles){
       if(!messages.some(m=>m.role===role))continue
@@ -194,14 +239,14 @@ async function newChecks(model,messages,earlier,onTool,lang){
         if(count===2||c.role!==role||seen.has(fact))continue
         seen.add(fact)
         count++
-        checks.push(await checkClaim(model,key,{...c,fact},onTool,lang))
+        checks.push(await checkClaim(ai,{...c,fact},onTool,lang))
       }
     }
   }catch{return {checks,failed:true}}
   return {checks}
 }
-async function structured(model,instruction,data,lang){
-  const raw=await ask(model,instruction+text(lang).json,[{role:'user',content:json(data,lang)}])
+async function structured(ai,instruction,data,lang){
+  const raw=await ask(ai,instruction+text(lang).json,[{role:'user',content:json(data,lang)}])
   try{return JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1))}
   catch{throw fail('unreadable')}
 }
@@ -223,12 +268,14 @@ function kind(url,lang){
   }catch{}
   return 'autre'
 }
-let last=0
-const braveKey=()=>config().BRAVE_API_KEY || process.env.BRAVE_API_KEY
+// Brave limits each key, so one user's searches never delay another's
+const slots=new Map()
 async function search(key,q,onTool,lang){
-  const now=Date.now()
-  last=Math.max(now,last+1100)
-  await new Promise(resolve=>setTimeout(resolve,last-now))
+  const now=Date.now(), id=hash(key)
+  const slot=Math.max(now,(slots.get(id)||0)+1100)
+  if(slots.size>=100&&!slots.has(id))slots.clear()
+  slots.set(id,slot)
+  await new Promise(resolve=>setTimeout(resolve,slot-now))
   onTool?.({query:q,active:true})
   const params=new URLSearchParams({q,search_lang:lang==='en'?'en':'fr',count:8,text_decorations:false,extra_snippets:true})
   const r=await fetch('https://api.search.brave.com/res/v1/web/search?'+params,{headers:{'X-Subscription-Token':key,Accept:'application/json'},signal:AbortSignal.timeout(20000)})
@@ -237,19 +284,19 @@ async function search(key,q,onTool,lang){
   onTool?.({query:q,active:false})
   return results.filter(s=>/^https?:\/\//i.test(s.url)).flatMap(s=>[s.description,...(s.extra_snippets||[]).slice(0,2)].filter(Boolean).map(text=>({title:clean(s.title),url:s.url,kind:kind(s.url,lang),text:clean(text).slice(0,650)})))
 }
-async function extract(model,instruction,data,lang){
-  const {claims}=await structured(model,instruction+text(lang).claimFormat,data,lang)
+async function extract(ai,instruction,data,lang){
+  const {claims}=await structured(ai,instruction+text(lang).claimFormat,data,lang)
   if(!Array.isArray(claims))throw fail('unreadable')
   return claims.filter(c=>c?.fact && c.query)
 }
-async function checkClaim(model,key,c,onTool,lang){
+async function checkClaim(ai,c,onTool,lang){
   const t=text(lang)
   const {role}=c
   const found=[]
-  for(const q of [c.query,c.contre])if(q)found.push(...await search(key,String(q).slice(0,300),onTool,lang))
+  for(const q of [c.query,c.contre])if(q)found.push(...await search(ai.brave,String(q).slice(0,300),onTool,lang))
   const rank={primaire:0,'vérification':1,autre:2}
   const sources=found.filter((s,i)=>found.findIndex(v=>v.url===s.url&&v.text===s.text)===i).sort((a,b)=>rank[a.kind]-rank[b.kind]).slice(0,24)
-  const result=sources.length?await structured(model,t.checker,{affirmation:c.fact,sources},lang):{}
+  const result=sources.length?await structured(ai,t.checker,{affirmation:c.fact,sources},lang):{}
   const evidence=(Array.isArray(result.indices)?result.indices:[]).filter(Number.isInteger).map(i=>sources[i]).filter(Boolean).filter((s,i,a)=>a.findIndex(v=>v.url===s.url)===i).slice(0,3)
   const verdict=lang==='en'?Object.keys(verdicts).find(code=>verdicts[code]===result.verdict):result.verdict
   const valid=evidence.length && Object.hasOwn(verdicts,verdict)
@@ -257,14 +304,13 @@ async function checkClaim(model,key,c,onTool,lang){
   const ok=valid&&(evidence.some(s=>s.kind!=='autre')||!['Confirmé','Faux'].includes(verdict))
   return {role,fact:c.fact,verdict:ok?verdict:'Introuvable',reason:ok?result.reason:valid?t.unreliable+result.reason:t.noEvidence,evidence}
 }
-export async function verify(model,messages,onTool,lang){
-  const key=braveKey()
-  if(!key) throw fail('noBraveKey')
-  const claims=await extract(model,text(lang).lastClaims,messages,lang)
+export async function verify(ai,messages,onTool,lang){
+  if(!ai.brave) throw fail('noBraveKey')
+  const claims=await extract(ai,text(lang).lastClaims,messages,lang)
   const checks=[]
   for(const role of roles){
     const c=claims.find(c=>c.role===role)
-    if(c && messages.some(m=>m.role===role))checks.push(await checkClaim(model,key,c,onTool,lang))
+    if(c && messages.some(m=>m.role===role))checks.push(await checkClaim(ai,c,onTool,lang))
   }
   return checks
 }

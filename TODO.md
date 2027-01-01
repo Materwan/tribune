@@ -57,15 +57,15 @@ A separate agent that checks the facts and arguments brought by **both sides**, 
 
 ## Opening to more users: bring your own AI provider
 
-Anyone should be able to use Tribune with their own AI account, by picking a provider and giving their API key. Today `ai.mjs` only calls OpenCode Go with a key from the environment or `.env`, and until this item started `server.mjs` let in a single Tailscale account that shared one history.
+Anyone should be able to use Tribune with their own AI account, by picking a provider and giving their API key. When this item was written, `ai.mjs` only called OpenCode Go with a key from the environment or `.env`, and until this item started `server.mjs` let in a single Tailscale account that shared one history.
 
 What the owner decided:
 
 - **Hosting:** self-hosting only, with several people using one instance. No central public site.
 - **Access:** through Tailscale Funnel, open to everyone.
-- **Keys:** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
+- **Keys (server done, unreleased; the form on the site is not):** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
 - **No Brave key:** the debate and `/bilan` work. Fact-checking works without a Brave key when the installer hosts SearXNG (this replaces the earlier rule that fact-checking needs a Brave key).
-- **Providers:** a list offered on the site. Only the installer can add a free URL, in `.env` (local models included). The AI providers use the OpenAI chat/completions format, and LiteLLM is not used.
+- **Providers (done, unreleased):** a list offered on the site. Only the installer can add a free URL, in `.env` (local models included). The AI providers use the OpenAI chat/completions format, and LiteLLM is not used.
 - **Search sources:** a fixed list of two, SearXNG and Brave Search. SearXNG is the default source when the installer hosts it. Brave is used with the user's own key.
 - **History (done, unreleased):** stored on the server, with an anonymous identity per browser. No sharing between devices.
 - **Abuse:** caps on debates and requests, and purge of inactive debates.
@@ -76,7 +76,7 @@ What I corrected or added to the owner's plan:
 - **Cookie:** set by the server with `HttpOnly`, `Secure` and `SameSite=Strict`, so page scripts cannot read it. Keys are never stored or logged by the server. It needs HTTPS (or `localhost`).
 - **Access control (done, unreleased):** the Tailscale account check is removed. Anyone who can reach the port gets their own identity, and `PUBLIC_URL` names the address served through a proxy. Funnel itself was not tried.
 - **Other people's data:** the installer stores strangers' political opinions, which are sensitive data under GDPR. The page must say what is kept and for how long.
-- **Rule to change:** `AGENTS.md`, "Keep credentials and provider calls on the server". Calls stay on the server, keys come from the browser.
+- **Rule to change (done, unreleased):** `AGENTS.md`, "Keep credentials and provider calls on the server". Calls stay on the server, keys come from the browser.
 - **SearXNG has no key.** Whether it is used is set by the installer in `.env`, as for any URL the installer adds.
 - **The verdict rule applies to every search source.** "Confirmé" and "Faux" need an official or fact-checking source, and the label comes from the domain of each URL, whether the result came from SearXNG or Brave. Check it on SearXNG results before relying on it.
 - **Possible split in two phases:** first the list of AI providers, then the search sources. Each can ship on its own.
@@ -84,7 +84,6 @@ What I corrected or added to the owner's plan:
 Not decided:
 
 - The values of the caps and how long a debate stays before being purged.
-- The list of providers offered.
 - Whether use without Funnel (local, or Tailscale only) stays supported.
 - Whether SearXNG and Brave are queried together, or one falls back to the other.
 - Whether the installer must host SearXNG, or it stays optional.

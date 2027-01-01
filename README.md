@@ -6,7 +6,7 @@ For example, ask the AI to defend lowering the voting age to 16. Then ask why vo
 
 ## Quick start
 
-Use Node.js 22.22 or later and an [OpenCode Go](https://opencode.ai/go) API key. Live fact-checking also requires a [Brave Search API](https://brave.com/search/api/) key. There are no npm dependencies to install.
+Use Node.js 22.22 or later. Each user brings their own API key for one of these providers: [OpenCode Go](https://opencode.ai/go), [OpenAI](https://platform.openai.com/api-keys), [Mistral](https://console.mistral.ai/api-keys), [OpenRouter](https://openrouter.ai/keys), [Groq](https://console.groq.com/keys), or [DeepSeek](https://platform.deepseek.com/api_keys). Live fact-checking also requires their own [Brave Search API](https://brave.com/search/api/) key; without one, debates and `/bilan` still work. There are no npm dependencies to install.
 
 ```sh
 git clone https://github.com/Materwan/tribune.git
@@ -15,7 +15,7 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Set `OPENCODE_API_KEY` in `.env`. Add `BRAVE_API_KEY` to enable fact-checking. Start the server.
+No key goes in `.env`: each user enters theirs on the site. To offer one more provider with an OpenAI-compatible API, such as a local model, set `PROVIDER_URL` to its base URL (for example `http://127.0.0.1:11434/v1`) and optionally `PROVIDER_NAME` (default `Local`), in `.env` or the environment. Its key is optional. Start the server.
 
 ```sh
 node server.mjs
@@ -28,7 +28,7 @@ Open [http://127.0.0.1:8768](http://127.0.0.1:8768). The default setup accepts c
 The header button (**EN** / **FR**) switches the interface between French and English. A first visit follows the browser: French if it is set to French, English otherwise. The choice is remembered in the browser. A new debate takes the interface language and keeps it for replies, the observer, checks, and reviews. The names below are the French ones.
 
 1. Enter a topic and the position you want the AI to defend, or select a suggested topic and edit the prefilled fields.
-2. Choose an OpenCode Go model and click **Lancer le débat** (**Start the debate** in English). You can switch models during the discussion.
+2. Choose a model from your provider and click **Lancer le débat** (**Start the debate** in English). You can switch models during the discussion.
 3. Respond in the debate’s language. On desktop, press **Enter** to send or **Shift + Enter** to insert a line break.
 4. Open **Observateur** to ask for information, sources, or help with the debate. On narrow screens the panel takes the place of the debate until you close it.
 5. Open **Historique** to resume the debate and its observer conversation in the same browser. Each browser has its own history.
@@ -74,7 +74,7 @@ Open `https://<server-tailscale-name>:8768` from another device on your tailnet.
 
 Tribune serves HTTPS with the Tailscale certificate when `TLS_CERT` and `TLS_KEY` are set, as the service file does; without them it serves plain HTTP for local development.
 
-There is no login and no account check: anyone who can reach the port can use Tribune, and your API quotas. Your tailnet access rules decide who can connect.
+There is no login and no account check: anyone who can reach the port can use Tribune, with their own keys, and your server, including the provider set by `PROVIDER_URL`. Your tailnet access rules decide who can connect.
 
 Each browser is identified by a cookie that lasts 30 days from its last use. The cookie is `Secure`, so plain HTTP only works on the computer running Tribune, at `http://127.0.0.1:8768`.
 
@@ -84,9 +84,9 @@ When a proxy serves the site under another address, set `PUBLIC_URL` to the addr
 
 - **Private history.** Tribune stores debates and source excerpts in an unencrypted SQLite database, `tribune.db` by default. Set the `DB` environment variable to change its location. Each browser can read and delete only its own debates; clearing its cookies loses access to them. There is no sharing between devices. Whoever runs the server can read the database.
 - **Upgrading from v0.3.0 or earlier** permanently deletes all saved debates at the first start, without a backup.
-- **External services.** OpenCode Go processes debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches; a review with checks can use six model calls and eight searches.
+- **External services.** The AI provider each user picks processes their debate and observer messages. Brave Search receives queries for fact-checks and observer research. A single check can use three model calls and four searches; a review with checks can use six model calls and eight searches.
 - **Evidence.** The checker evaluates each claim separately using Brave Search excerpts. It searches for both support and refutation, and labels each source as official, fact-checking service, or other. **Confirmé** and **Faux** require an official or fact-checking source, otherwise the verdict becomes **Introuvable**. English debates search in English and also accept as official any `.gov` or `.gov.uk` domain and `parliament.uk`, and as fact-checking services Full Fact, FactCheck.org, PolitiFact, Reuters Fact Check, AP Fact Check, AFP Fact Check and BBC Verify. It does not read full pages. Open the linked sources to check dates and context. **Introuvable** means the checker found insufficient evidence to reach a verdict.
-- **Models.** The server refreshes the Go catalog hourly and lists Chat Completions models that the provider does not flag as using data for training.
-- **Credentials.** API keys stay on the server. For OpenCode, Tribune checks the process environment, then `.env`. For Brave, the local `.env` takes precedence over the process environment. Changes to key files take effect on the next request.
+- **Models.** The list comes from the user's provider, filtered to text chat models, and is cached for an hour. For OpenCode Go, models flagged as using data for training are left out. OpenRouter requests refuse providers that collect data.
+- **Credentials.** Each user's AI and Brave keys are kept in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie in their browser, for 30 days from the last visit, and sent with each request. The server never stores or logs them; it calls the providers itself. The key cookie is also sent to any other service on the same hostname, whatever its port, so don't put untrusted services there.
 
 See [the original design notes](TODO.md) for the reasoning behind the game and ideas for future versions.

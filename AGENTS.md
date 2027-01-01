@@ -3,7 +3,7 @@
 ## Project Structure
 
 - `server.mjs` serves HTTP requests, gives each browser a private history, and stores debates in SQLite. Register new public assets in its `files` map.
-- `ai.mjs` handles OpenCode Go model discovery, debate prompts, reviews, and Brave Search fact-checking.
+- `ai.mjs` handles the AI providers, model discovery, debate prompts, reviews, and Brave Search fact-checking.
 - `public/` contains the browser interface. Edit `index.html` for markup, `style.css` for layout, `app.js` for interactions, and `art.js` for SVG illustrations.
 - `README.md` covers setup and deployment. `TODO.md` describes the original design and future ideas.
 
@@ -11,7 +11,7 @@
 
 Use Node.js 22.22 or later. Run commands from the repository root. No package installation or build step is needed.
 
-- On a fresh checkout, run `cp .env.example .env && chmod 600 .env`. Set `OPENCODE_API_KEY` for debates and `BRAVE_API_KEY` for live checks.
+- On a fresh checkout, run `cp .env.example .env && chmod 600 .env`. No key goes there: each user's keys come from the browser. Set `PROVIDER_URL` only to offer your own provider.
 - Run `node server.mjs` and open <http://127.0.0.1:8768>.
 - Use `DB=:memory: node server.mjs` for a disposable database. Live requests still consume provider quotas.
 
@@ -19,7 +19,7 @@ Use Node.js 22.22 or later. Run commands from the repository root. No package in
 
 Use JavaScript ES modules, camelCase identifiers, single quotes, and no trailing semicolons. Match nearby indentation, typically two spaces on the server and one in browser modules. No formatter or linter is configured.
 
-Write documentation in English. The application has two languages, French (default) and English. Prompts, data labels sent to models and replies follow the debate's `lang`; error messages follow the request's `lang`. Add every new user-facing string in both. Keep credentials and provider calls on the server.
+Write documentation in English. The application has two languages, French (default) and English. Prompts, data labels sent to models and replies follow the debate's `lang`; error messages follow the request's `lang`. Add every new user-facing string in both. Provider calls stay on the server; keys come from the browser's cookie and are never stored or logged.
 
 ## Testing
 

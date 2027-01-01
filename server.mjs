@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {join} from 'node:path'
 import {lookup} from 'node:dns/promises'
-import {models,debate,observe,say} from './ai.mjs'
+import {providers,models,debate,observe,say} from './ai.mjs'
 
 process.umask(0o077)
 // HOST may be a Tailscale name (Host header) while binding uses its IPv4 address
@@ -25,34 +25,80 @@ const {TLS_CERT,TLS_KEY,PUBLIC_URL}=process.env
 const tls=!!(TLS_CERT&&TLS_KEY)
 // the address browsers use, which differs from HOST behind a proxy such as Funnel
 const site=new URL(PUBLIC_URL||(tls?'https://':'http://')+host+':'+port)
+// keys travel in HTTP headers: printable ASCII without spaces
+const valid=value=>typeof value==='string'&&/^[!-~]{0,500}$/.test(value)
+const explain=(e,lang)=>e.key?say(e.key,lang,e.arg):say('unavailable',lang)
+// only what the browser may see: never a key, nor the installer's URL
+const keyState=keys=>({providers:Object.entries(providers()).map(([id,{name,link,optional}])=>({id,name,link,optional:!!optional})),provider:keys?.provider??null,hasKey:!!keys?.key,hasBrave:!!keys?.brave})
 const handle=async(req,res)=>{
   function send(data,status=200){
     res.writeHead(status,{'Content-Type':'application/json'})
     res.end(JSON.stringify(data))
   }
+  const cookie=(name,value)=>new RegExp('(?:^|;) *'+name+'=('+value+') *(?:;|$)').exec(req.headers.cookie)?.[1]
+  const setCookie=(name,value,age=2592000)=>res.appendHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+age)
   // the cookie names the browser; only its hash is stored, so a leaked database gives no access
   function identify(){
-    const token=/(?:^|;) *tribune_id=([\w-]{43}) *(?:;|$)/.exec(req.headers.cookie)?.[1]||randomBytes(32).toString('base64url')
-    res.setHeader('Set-Cookie','tribune_id='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000')
+    const token=cookie('tribune_id','[\\w-]{43}')||randomBytes(32).toString('base64url')
+    setCookie('tribune_id',token)
     return createHash('sha256').update(token).digest('hex')
+  }
+  // anything unexpected in the keys cookie counts as no cookie
+  function readKeys(){
+    try{
+      const {provider,key,brave}=JSON.parse(Buffer.from(cookie('tribune_keys','[\\w-]+'),'base64url'))
+      const all=providers()
+      if(typeof provider==='string'&&Object.hasOwn(all,provider)&&valid(key)&&valid(brave)&&(key||all[provider].optional))return {provider,key,brave}
+    }catch{}
+  }
+  const writeKeys=keys=>setCookie('tribune_keys',Buffer.from(JSON.stringify(keys)).toString('base64url'))
+  function saveKeys(input,lang){
+    const reject=key=>send({error:say(key,lang)},400)
+    if(input===null){
+      setCookie('tribune_keys','',0)
+      return send(keyState())
+    }
+    const all=providers(), old=readKeys()
+    const {provider}=input, key=input.key??'', brave=input.brave??''
+    if(typeof provider!=='string'||!Object.hasOwn(all,provider))return reject('badProvider')
+    if(typeof key!=='string'||typeof brave!=='string')return reject('badKey')
+    const keys={provider,key:key.trim()||(old?.provider===provider?old.key:''),brave:brave.trim()||old?.brave||''}
+    if(!valid(keys.key)||!valid(keys.brave))return reject('badKey')
+    if(!keys.key&&!all[provider].optional)return reject('noKey')
+    writeKeys(keys)
+    send(keyState(keys))
   }
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
   res.setHeader('Referrer-Policy','no-referrer')
   res.setHeader('X-Content-Type-Options','nosniff')
   if(req.headers.host!==site.host)return send({},403)
-  const path=req.url
-  if(req.method==='GET'){
+  const [path,query]=req.url.split('?',2)
+  if(req.method==='GET')try{
     if(Object.hasOwn(files,path)){
       const [name,type]=files[path]
       res.setHeader('Content-Type',type+'; charset=utf-8')
       return res.end(readFileSync(join(import.meta.dirname,'public',name)))
     }
     const owner=path==='/api'||path.startsWith('/api/')?identify():undefined
-    if(path==='/api/models')return send({models:await models()})
+    const lang=new URLSearchParams(query).get('lang')==='en'?'en':'fr'
+    // renewed here only: a slower response would restore keys replaced or forgotten meanwhile
+    if(path==='/api/keys'){
+      const keys=readKeys()
+      if(keys)writeKeys(keys)
+      return send(keyState(keys))
+    }
+    if(path==='/api/models'){
+      const keys=readKeys()
+      if(!keys)return send({error:say('noKey',lang)},400)
+      return send({models:await models(keys)})
+    }
     if(path==='/api')return send({list:db.prepare("SELECT id,updated,json_extract(data,'$.topic') topic,json_extract(data,'$.position') position,coalesce(json_extract(data,'$.lang'),'fr') lang FROM debates WHERE owner=? ORDER BY updated DESC").all(owner)})
     if(path.startsWith('/api/'))return send(get(path.slice(5),owner))
     return send({},404)
+  }catch(e){
+    const lang=new URLSearchParams(query).get('lang')
+    return send({error:explain(e,lang)},502)
   }
   if(req.method!=='POST'||path!=='/api'||req.headers.origin!==site.origin||req.headers['content-type']!=='application/json')return send({},403)
   const owner=identify()
@@ -64,6 +110,7 @@ const handle=async(req,res)=>{
     for await(const part of req){raw+=part;if(raw.length>16000)return send({},413)}
     const body=JSON.parse(raw)
     lang=body.lang==='en'?'en':'fr'
+    if(body.keys!==undefined)return saveKeys(body.keys,lang)
     const reject=key=>send({error:say(key,lang)},400)
     const d=body.id?get(body.id,owner):{id:randomUUID(),topic:body.topic?.trim(),position:body.position?.trim(),lang,turns:[],observer:[]}
     if(!d)return reject('noDebate')
@@ -85,10 +132,13 @@ const handle=async(req,res)=>{
     }
     const input=body.id&&typeof body.input==='string'?body.input.trim():''
     if(!d.topic||!d.position||d.topic.length>250||d.position.length>1200||(body.id&&!input)||input.length>5000)return reject('badFields')
+    const keys=readKeys()
+    if(!keys)return reject('noKey')
     id=d.id
     pending.add(id)
-    if(!(await models()).some(m=>m.id===body.model))return reject('noModel')
-    d.model=body.model
+    const ai={...keys,model:body.model}
+    if(!(await models(ai)).some(m=>m.id===ai.model))return reject('noModel')
+    d.model=ai.model
     if(req.headers.accept==='application/x-ndjson'){
       res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','X-Accel-Buffering':'no'})
       res.flushHeaders()
@@ -97,12 +147,12 @@ const handle=async(req,res)=>{
     const onDelta=emit?delta=>emit('delta',delta):undefined
     const command=Object.hasOwn(aliases,input)?aliases[input]:input
     if(body.id && (body.channel==='observer'||command==='/vérifie'||command==='/bilan')){
-      const answer=await observe(d,command,onDelta,tool=>emit?.('tool',tool),body.guessFirst===true)
+      const answer=await observe(ai,d,command,onDelta,tool=>emit?.('tool',tool),body.guessFirst===true)
       d.observer??=[]
       if(command!=='/vérifie'&&command!=='/bilan')d.observer.push({role:'user',content:input})
       d.observer.push(answer)
     }else{
-      const answer=await debate(d,input,onDelta)
+      const answer=await debate(ai,d,input,onDelta)
       if(input)d.turns.push({role:'user',content:input})
       d.turns.push({role:'assistant',content:answer})
     }
@@ -110,7 +160,7 @@ const handle=async(req,res)=>{
     if(emit){emit('done',d);res.end()}
     else send(d)
   }catch(e){
-    const error=e.name!=='Error'?say('unavailable',lang):e.key?say(e.key,lang,e.arg):e.message
+    const error=explain(e,lang)
     if(emit){emit('error',error);res.end()}
     else send({error},502)
   }
