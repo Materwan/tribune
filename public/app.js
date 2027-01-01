@@ -47,6 +47,7 @@ function setTheme(name,animate){
 setTheme(localStorage.theme==='light'?'light':'dark')
 $('theme').onclick=()=>setTheme(theme==='dark'?'light':'dark',true)
 const paths={
+ key:'M12 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M10.7 12.3 21 2m-5 5 3 3m0-6 2 2',
  history:'M3 11a9 9 0 1 1 2 7M3 4v7h6M12 7v5l3 2',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1M12 17h.1',
  box:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
@@ -287,20 +288,138 @@ function load(box,kind,key,request,render){
  }
  run()
 }
+// the saved provider and which keys exist, never the keys; this request also renews their cookie
+let keyState
+const loadKeys=()=>keyState??=api('/keys').catch(e=>{
+ keyState=undefined
+ throw e
+})
+// a debate keeps its model when the provider still has it
+function selectModel(){
+ for(const id of [localStorage.model,current?.model])if([...$('model').options].some(o=>o.value===id))$('model').value=id
+}
 let catalog
 function loadModels(){
- return catalog??=api('/models').then(({models})=>{
+ if(catalog)return catalog
+ // a newer save or forget replaces catalog: a slower answer is then ignored
+ const request=catalog=loadKeys().then(({provider})=>provider?api('/models?lang='+lang):{models:[]}).then(({models})=>{
+  if(request!==catalog)return
   for(const m of models)$('model').add(new Option(m.name,m.id))
-  // a resumed debate keeps its model even when the list arrives after it
-  for(const id of [localStorage.model,current?.model])if(models.some(m=>m.id===id))$('model').value=id
-  $('model-state').replaceChildren()
-  $('modelBox').hidden=false
-  $('start').disabled=false
+  selectModel()
+  if(models.length)$('model-state').replaceChildren()
+  $('modelBox').hidden=!models.length
+  $('start').disabled=!models.length
   if(current)changeLabel()
- }).catch(e=>{
+ },e=>{
+  if(request!==catalog)return
   catalog=undefined
   throw e
  })
+ return request
+}
+function keyButton(parent){
+ const button=add(parent,'button','','add-key')
+ button.type='button'
+ button.innerHTML=icon('key')
+ keyed(add(button,'span',''),'addKey')
+ button.onclick=keysDialog
+}
+function refreshModels(){
+ catalog=undefined
+ $('model').replaceChildren()
+ $('modelBox').hidden=true
+ $('start').disabled=true
+ if(current)changeLabel()
+ load($('model-state'),'model','loadingModels',loadModels,(_,content)=>{if(!$('model').length)keyButton(content)})
+}
+function keysForm({providers,provider,hasKey,hasBrave},content){
+ const form=add(content,'form','')
+ // disabling the fieldset disables every control, so a save cannot be sent twice
+ const set=add(form,'fieldset','')
+ const field=(parent,tag,id)=>{
+  const el=add(parent,tag,'')
+  el.id=id
+  return el
+ }
+ const label=(text,id)=>{
+  const el=add(set,'label',text)
+  el.htmlFor=id
+  return el
+ }
+ const secret=id=>{
+  const el=field(set,'input',id)
+  el.type='password'
+  el.autocomplete='off'
+  el.spellcheck=false
+  return el
+ }
+ label(tr('providerLabel'),'provider')
+ const box=add(set,'div','','select')
+ box.innerHTML='<i>'+icon('box')+'</i>'
+ const select=field(box,'select','provider')
+ box.insertAdjacentHTML('beforeend','<i>'+icon('down')+'</i>')
+ for(const p of providers)select.add(new Option(p.name,p.id))
+ select.value=provider||providers[0].id
+ const keyLabel=label('','key'), key=secret('key')
+ const link=add(set,'a','','get-key')
+ link.target='_blank'
+ link.rel='noopener noreferrer'
+ label(tr('braveKey'),'brave')
+ const brave=secret('brave')
+ brave.setAttribute('aria-describedby','brave-hint')
+ add(set,'small',tr('braveHint')).id='brave-hint'
+ add(set,'button',tr('save'),'primary')
+ const forget=add(set,'button',tr('forget'),'forget')
+ forget.type='button'
+ const status=add(form,'p','')
+ status.setAttribute('role','status')
+ add(form,'small',tr('keysNote'),'note')
+ const update=()=>{
+  const p=providers.find(p=>p.id===select.value)
+  keyLabel.textContent=tr('apiKey',p.name)+(p.optional?' '+tr('optional'):'')
+  key.value=''
+  key.placeholder=tr(hasKey&&p.id===provider?'keySaved':'pasteKey')
+  brave.placeholder=tr(hasBrave?'keySaved':'pasteKey')
+  link.textContent=tr('getKey',p.name)
+  link.href=p.link
+  link.hidden=!p.link
+  forget.hidden=!provider
+ }
+ select.onchange=update
+ update()
+ select.focus()
+ const save=async value=>{
+  set.disabled=true
+  status.textContent=value?tr('checking'):''
+  try{
+   const request=api('',{keys:value}), before=keyState
+   // a dialog reopened meanwhile waits for this answer, so two saves cannot cross
+   keyState=request.catch(()=>before)
+   const saved=await request
+   ;({provider,hasKey,hasBrave}=saved)
+   brave.value=''
+   update()
+   refreshModels()
+   await loadModels()
+   // closed or reused while waiting
+   if(!form.isConnected)return
+   $('modal').close()
+   if(document.activeElement===document.body)$('keys').focus()
+  }catch(e){
+   status.textContent=e.name==='Error'?e.message:tr('loadFailed')
+   set.disabled=false
+   key.focus()
+  }
+ }
+ form.onsubmit=e=>{
+  e.preventDefault()
+  save({provider:select.value,key:key.value,brave:brave.value})
+ }
+ forget.onclick=()=>save(null)
+}
+function keysDialog(){
+ modal(tr('keys'))
+ load(add($('body'),'div',''),'model','loadingKeys',loadKeys,keysForm)
 }
 // animated only between home and debate
 function show(d,scroll){
@@ -379,6 +498,8 @@ async function submit(input,observer=false,field){
  }finally{
   busy=false
   controls.forEach(el=>el.disabled=false)
+  // the model list may have changed during the reply
+  $('start').disabled=!$('model').length
  }
 }
 $('setup').onsubmit=e=>{e.preventDefault();submit('')}
@@ -406,7 +527,7 @@ $('check').onclick=()=>submit('/vérifie',true)
 $('review').onclick=()=>submit('/bilan',true)
 $('brand').onclick=$('back').onclick=()=>{
  $('setup').reset()
- $('model').value=current?.model||localStorage.model||$('model').options[0]?.value
+ selectModel()
  $('input').value=''
  $('observer-input').value=''
  show(null)
@@ -417,6 +538,9 @@ function modal(title){
  $('modal').showModal()
 }
 $('close').onclick=()=>$('modal').close()
+// typed keys must not stay in the page, however the dialog was closed
+$('modal').onclose=()=>{if(!$('modal').open)$('body').replaceChildren()}
+$('keys').onclick=keysDialog
 $('help').onclick=()=>{
  modal(tr('help'))
  for(const text of tr('helpText'))add($('body'),'p',text)
@@ -424,6 +548,7 @@ $('help').onclick=()=>{
 $('change').onclick=()=>{
  modal(tr('modelTitle'))
  load(add($('body'),'div',''),'model','loadingModels',loadModels,(_,content)=>{
+  if(!$('model').length)return keyButton(content)
   const select=$('model').cloneNode(true)
   select.removeAttribute('id')
   select.value=$('model').value
@@ -489,4 +614,4 @@ $('lang').onclick=()=>{
  changeLabel()
 }
 $('model').onchange=()=>localStorage.model=$('model').value
-load($('model-state'),'model','loadingModels',loadModels,()=>{})
+refreshModels()

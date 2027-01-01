@@ -112,8 +112,10 @@ test('serves the interface strings, complete in both languages',async t=>{
   assert.equal(dictionary.en.ideas.length,8)
   const page=await (await fetch(url+'/')).text()
   const app=await (await fetch(url+'/app.js')).text()
-  const used=[...page.matchAll(/data-i18n(?:-[a-z-]+)?="(\w+)"/g),...app.matchAll(/\btr\('(\w+)'/g)]
-  for(const [,key] of used)assert.ok(key in dictionary.fr,key)
+  // keys given directly, through keyed(), to load() or picked by a condition
+  const patterns=[/\btr\('(\w+)'/g,/\bkeyed\(.*,'(\w+)'\)/g,/\bload\(.*,'(loading\w+)'/g,/\btr\([^()'\n]*\?'(\w+)':'(\w+)'/g]
+  const used=[...page.matchAll(/data-i18n(?:-[a-z-]+)?="(\w+)"/g),...patterns.flatMap(pattern=>[...app.matchAll(pattern)])]
+  for(const [,...keys] of used)for(const key of keys)assert.ok(key in dictionary.fr,key)
 })
 
 test('lists debates without fetching the model catalog',async t=>{

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a key form on the site, opened by the key button in the header: choose a provider and save or forget your keys. On narrow screens the history button shows its icon only.
 - **Breaking:** each user brings their own AI and Brave Search keys, kept in a cookie. `OPENCODE_API_KEY` and `BRAVE_API_KEY` are no longer read, even for the installer. The server never stores or logs keys.
 - Add OpenAI, Mistral, OpenRouter, Groq and DeepSeek as providers next to OpenCode Go.
 - Add optional `PROVIDER_URL` and `PROVIDER_NAME` variables to offer another OpenAI-compatible provider, such as a local model.

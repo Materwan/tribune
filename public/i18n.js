@@ -5,10 +5,15 @@ const text={
   history:'Historique',theme:'Changer de thème',themeLight:'Activer le thème clair',themeDark:'Activer le thème sombre',help:'Mode d’emploi',
   newDebate:'Nouveau débat',intro:'Choisissez le sujet et la position que l’IA défendra.',
   topic:'Sujet du débat',topicExample:'Ex. La semaine de quatre jours',position:'Position de l’IA',positionExample:'Ex. Défends le passage à quatre jours de travail sans baisse de salaire.',
-  model:'Modèle',modelSelect:'Modèle OpenCode Go',start:'Lancer le débat',ideasTitle:'Idées de débat',shuffle:'Autres idées',
+  model:'Modèle',modelSelect:'Modèle d’IA',start:'Lancer le débat',ideasTitle:'Idées de débat',shuffle:'Autres idées',
   observer:'Observateur',debateLog:'Conversation du débat',argument:'Votre argument ou votre question…',reply:'Votre réponse',changeModel:'Changer de modèle',send:'Envoyer au débat',
   check:'Vérifier',review:'Bilan',guessFirst:'Deviner avant de voir',observerLog:'Conversation avec l’observateur',observerEmpty:'Demandez des sources, une vérification ou de l’aide sur le débat.',
   question:'Votre question à l’observateur…',questionLabel:'Votre question à l’observateur',sendObserver:'Envoyer à l’observateur',footer:'L’IA peut se tromper. Vérifiez les informations importantes.',close:'Fermer',
+  keys:'Vos clés',addKey:'Ajouter une clé pour choisir un modèle',providerLabel:'Fournisseur d’IA',apiKey:name=>'Clé API '+name,optional:'(facultative)',
+  keySaved:'Clé enregistrée. Collez-en une autre pour la remplacer.',pasteKey:'Collez votre clé',getKey:name=>'Obtenir une clé '+name,
+  braveKey:'Clé Brave Search (facultative)',braveHint:'Sans clé Brave, le débat et le bilan fonctionnent, mais pas la vérification des faits.',
+  save:'Enregistrer',forget:'Oublier mes clés',keysNote:'Vos clés restent dans un cookie de ce navigateur. Le serveur s’en sert pour chaque appel, sans les enregistrer.',
+  checking:'Vérification de la clé…',loadingKeys:'Chargement de vos clés…',
   categories:['Énergie','Institutions','Logement','Économie'],
   // two pages of four, one per category
   ideas:[
@@ -35,12 +40,13 @@ const text={
   modelTitle:'Modèle du débat',noHistory:'Vos prochains débats apparaîtront ici.',noDebates:'Aucun débat enregistré.',
   remove:'Supprimer le débat',confirmRemove:'Supprimer définitivement ce débat ?',
   helpText:[
+   'Ajoutez d’abord la clé de votre fournisseur d’IA avec le bouton en forme de clé, en haut de la page. Une clé Brave Search, facultative, permet la vérification des faits.',
    'Choisissez un sujet et indiquez la position à défendre. Une carte préremplit ces deux champs. Vous pouvez les modifier avant de commencer.',
    'L’IA ouvre le débat. Questionnez ses arguments ou défendez votre point de vue. Utilisez Maj + Entrée pour revenir à la ligne sur ordinateur.',
    'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de Brave Search. « Introuvable » signifie que les preuves manquent.',
    'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
    'Avec « Deviner avant de voir », activé dans l’observateur, répondez Vrai, Faux ou Je ne sais pas pour chaque affirmation vérifiée avant de voir son verdict et ses sources.',
-   'Les débats sont enregistrés sur le serveur et transmis à OpenCode Go. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
+   'Les débats sont enregistrés sur le serveur et transmis au fournisseur d’IA que vous choisissez. Les requêtes de recherche sont adressées à Brave Search. Évitez les données sensibles.'
   ]
  },
  en:{
@@ -48,10 +54,15 @@ const text={
   history:'History',theme:'Change theme',themeLight:'Switch to light theme',themeDark:'Switch to dark theme',help:'How to play',
   newDebate:'New debate',intro:'Choose the topic and the position the AI will defend.',
   topic:'Debate topic',topicExample:'E.g. The four-day week',position:'AI’s position',positionExample:'E.g. Defend moving to a four-day working week with no pay cut.',
-  model:'Model',modelSelect:'OpenCode Go model',start:'Start the debate',ideasTitle:'Debate ideas',shuffle:'More ideas',
+  model:'Model',modelSelect:'AI model',start:'Start the debate',ideasTitle:'Debate ideas',shuffle:'More ideas',
   observer:'Observer',debateLog:'Debate conversation',argument:'Your argument or question…',reply:'Your reply',changeModel:'Change model',send:'Send to the debate',
   check:'Check',review:'Review',guessFirst:'Guess before seeing',observerLog:'Conversation with the observer',observerEmpty:'Ask for sources, a fact-check or help with the debate.',
   question:'Your question to the observer…',questionLabel:'Your question to the observer',sendObserver:'Send to the observer',footer:'The AI can be wrong. Check important information.',close:'Close',
+  keys:'Your keys',addKey:'Add a key to choose a model',providerLabel:'AI provider',apiKey:name=>name+' API key',optional:'(optional)',
+  keySaved:'Key saved. Paste another to replace it.',pasteKey:'Paste your key',getKey:name=>'Get a '+name+' key',
+  braveKey:'Brave Search key (optional)',braveHint:'Without a Brave key, debates and reviews work, but fact-checking does not.',
+  save:'Save',forget:'Forget my keys',keysNote:'Your keys stay in a cookie in this browser. The server uses them for each call without storing them.',
+  checking:'Checking the key…',loadingKeys:'Loading your keys…',
   categories:['Energy','Institutions','Housing','Economy'],
   ideas:[
    ['Tax meat for the climate?','Defend a tax on meat to cut greenhouse gas emissions.'],
@@ -78,12 +89,13 @@ const text={
   modelTitle:'Debate model',noHistory:'Your future debates will appear here.',noDebates:'No saved debates.',
   remove:'Delete the debate',confirmRemove:'Permanently delete this debate?',
   helpText:[
+   'First add your AI provider key with the key button at the top of the page. An optional Brave Search key enables fact-checking.',
    'Choose a topic and the position to defend. A card fills in both fields. You can edit them before starting.',
    'The AI opens the debate. Question its arguments or defend your own view. On a computer, use Shift + Enter for a new line.',
    'In the observer, Check analyses the latest exchange. An independent checker examines at most one fact from each side using Brave Search excerpts. “Not found” means there is not enough evidence.',
    'Review examines the reasoning on both sides and checks at most two new facts per side, taking earlier checks into account. You can also ask the observer for information, sources or help.',
    'With “Guess before seeing”, turned on in the observer, answer True, False or I don’t know for each checked claim before seeing its verdict and sources.',
-   'Debates are saved on the server and sent to OpenCode Go. Search queries are sent to Brave Search. Avoid sensitive data.'
+   'Debates are saved on the server and sent to the AI provider you choose. Search queries are sent to Brave Search. Avoid sensitive data.'
   ]
  }
 }

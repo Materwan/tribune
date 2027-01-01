@@ -27,13 +27,20 @@ input,textarea,select{display:block;width:100%;border-radius:10px;border:1px sol
 textarea{resize:vertical;min-height:115px}
 ::placeholder{color:#858994}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-#modelBox{position:relative}
-#modelBox i{position:absolute;top:17px;left:16px;pointer-events:none}
-#modelBox i:last-child{left:auto;right:16px}
+.select{position:relative}
+.select i{position:absolute;top:17px;left:16px;pointer-events:none}
+.select i:last-child{left:auto;right:16px}
 select{appearance:none;cursor:pointer;padding:14px 46px}
 .primary{justify-content:center;color:white;background:var(--button);border-radius:10px;padding:16px 20px;font-size:16px;gap:14px}
 .primary:hover{background:#1b37ab;color:white}
 #start{margin-top:30px;width:100%}
+.add-key{width:100%;justify-content:center;border:1px dashed var(--line);border-radius:10px;padding:14px 16px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+fieldset .primary{width:100%;margin-top:22px}
+.get-key{display:inline-block;margin-top:8px;font-size:14px}
+#brave-hint{margin-top:8px}
+.forget{margin:8px auto 0}
+.note{border-top:1px solid var(--line);padding-top:14px}
 .row{justify-content:space-between;gap:10px}
 aside{padding-top:7px}
 h2{font-size:29px;letter-spacing:-1px}
@@ -138,12 +145,15 @@ footer{font-size:12px}#subject{font-size:34px}#reply{padding:10px}#reply button{
 .observer-open #debate-scroll,.observer-open #reply{display:none}
 #observer{grid-area:2/1;border-left:0;padding-left:0}
 }
-/* room for the language button */
+/* room for the header buttons: the history button keeps its word for screen readers only */
+@media(max-width:480px){
+#history span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 @media(max-width:430px){
-nav{gap:12px}#history svg{display:none}#help{padding-left:10px}
+nav{gap:12px}#help{padding-left:10px}
 }
 @media(max-width:365px){
-nav{gap:6px}#history{font-size:12px}#brand{font-size:22px}#brand svg{width:26px}#help{padding-left:6px}
+nav{gap:6px}#brand{font-size:22px}#brand svg{width:26px}#help{padding-left:6px}
 h1{font-size:34px}.caption{padding:10px 8px}.caption .row{font-size:9px;letter-spacing:0}
 #change{max-width:23px}#reply .row{gap:5px}
 }

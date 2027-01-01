@@ -63,7 +63,7 @@ What the owner decided:
 
 - **Hosting:** self-hosting only, with several people using one instance. No central public site.
 - **Access:** through Tailscale Funnel, open to everyone.
-- **Keys (server done, unreleased; the form on the site is not):** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
+- **Keys (done, unreleased):** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
 - **No Brave key:** the debate and `/bilan` work. Fact-checking works without a Brave key when the installer hosts SearXNG (this replaces the earlier rule that fact-checking needs a Brave key).
 - **Providers (done, unreleased):** a list offered on the site. Only the installer can add a free URL, in `.env` (local models included). The AI providers use the OpenAI chat/completions format, and LiteLLM is not used.
 - **Search sources:** a fixed list of two, SearXNG and Brave Search. SearXNG is the default source when the installer hosts it. Brave is used with the user's own key.
@@ -91,7 +91,7 @@ Not decided:
 
 Left for the implementation (the owner asked to see a proposal first):
 
-- The design of the key and provider form, and how providers are plugged into `ask()` and `models()`.
+- The design of the key and provider form, and how providers are plugged into `ask()` and `models()` (done, unreleased).
 - How the search sources plug into `search()`, and the SearXNG setup the installer runs.
 
 What the current design already sets:

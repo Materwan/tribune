@@ -12,6 +12,7 @@
 <button id="history" data-icon="history"><span data-i18n="history">Historique</span></button>
 <button id="lang" type="button" lang="en" data-i18n="switchCode" data-i18n-aria-label="switchLabel">EN</button>
 <button id="theme" type="button" aria-label="Activer le thème clair" title="Changer de thème" data-i18n-title="theme"></button>
+<button id="keys" aria-label="Vos clés" title="Vos clés" data-i18n-aria-label="keys" data-i18n-title="keys" data-icon="key"></button>
 <button id="help" aria-label="Mode d’emploi" data-i18n-aria-label="help" data-icon="help"></button>
 </nav></header>
 <main>
@@ -26,7 +27,7 @@
 <textarea id="position" data-i18n-placeholder="positionExample" placeholder="Ex. Défends le passage à quatre jours de travail sans baisse de salaire." required maxlength="1200"></textarea>
 <label for="model" data-i18n="model">Modèle</label>
 <div id="model-state"></div>
-<div id="modelBox" hidden><i data-icon="box"></i><select id="model" required data-i18n-aria-label="modelSelect" aria-label="Modèle OpenCode Go"></select><i data-icon="down"></i></div>
+<div id="modelBox" class="select" hidden><i data-icon="box"></i><select id="model" required data-i18n-aria-label="modelSelect" aria-label="Modèle d’IA"></select><i data-icon="down"></i></div>
 <button class="primary" id="start" disabled><span data-i18n="start">Lancer le débat</span><i data-icon="arrow"></i></button>
 </form>
 </div>
