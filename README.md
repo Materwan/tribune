@@ -145,3 +145,7 @@ docker exec tribune-tailscale tailscale funnel --https=443 off
 - **Credentials.** Each user's AI and Brave keys are kept in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie in their browser, for 30 days from the last visit, and sent with each request. The server never stores or logs them; it calls the providers itself. The key cookie is also sent to any other service on the same hostname, whatever its port, so don't put untrusted services there.
 
 See [the original design notes](TODO.md) for the reasoning behind the game and ideas for future versions.
+
+## Security and licence
+
+Report vulnerabilities privately, as the [security policy](SECURITY.md) explains. Tribune is available under the [MIT licence](LICENSE.md).

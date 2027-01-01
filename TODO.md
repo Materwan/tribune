@@ -41,9 +41,9 @@ A separate agent that checks the facts and arguments brought by **both sides**, 
 2. Then: check the important claims in `/bilan`.
 3. Optional "guess first" mode: I say whether the claim seems true before seeing the verdict.
 
-## Status (v0.3.0)
+## Status (v1.0.0)
 
-`node --test` passes (22 tests). Real debates in French and English were run in Chromium. Firefox, Safari, a real phone and a screen reader were not tried.
+`node --test` passes (56 tests). Real debates in French and English were run in Chromium for v0.3.0. The v1.0.0 changes were checked in Chromium with a fake AI, also from the internet through Funnel. Firefox, Safari and a screen reader were not tried.
 
 **Done**
 - All the points of the design: thesis and three arguments at the opening, `/bilan`, `/vérifie` (also without the accent), and a prompt that forbids switching sides.
@@ -62,21 +62,21 @@ Anyone should be able to use Tribune with their own AI account, by picking a pro
 What the owner decided:
 
 - **Hosting:** self-hosting only, with several people using one instance. No central public site.
-- **Access (done, unreleased):** through Tailscale Funnel, open to everyone. Tribune gets its own Tailscale device, so its cookies never reach the server’s other services.
-- **Keys (done, unreleased):** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
-- **No Brave key (done, unreleased):** the debate and `/bilan` work. Fact-checking works without a Brave key when the installer hosts SearXNG (this replaces the earlier rule that fact-checking needs a Brave key).
-- **Providers (done, unreleased):** a list offered on the site. Only the installer can add a free URL, in `.env` (local models included). The AI providers use the OpenAI chat/completions format, and LiteLLM is not used.
-- **Search sources (done, unreleased):** a fixed list of two, SearXNG and Brave Search. SearXNG is the default source when the installer hosts it. Brave is used with the user's own key. Hosting SearXNG is optional. The two are never queried together and neither falls back to the other: a saved Brave key always wins, and its errors are shown.
-- **History (done, unreleased):** stored on the server, with an anonymous identity per browser. No sharing between devices.
-- **Abuse (done, unreleased):** caps on debates and requests, and purge of inactive debates. Per browser: 30 debates, 60 AI requests an hour, 1 at a time. Server: 2,000 debates, 10 AI requests at once. Per IP: 120 AI requests and 120 model lists an hour, 3 AI requests at once, in memory only. Purge after 30 days without activity. Without Funnel (localhost or a tailnet), the same code applies.
-- **Existing debates (done, unreleased):** permanently deleted, without a backup.
+- **Access (done, v1.0.0):** through Tailscale Funnel, open to everyone. Tribune gets its own Tailscale device, so its cookies never reach the server’s other services.
+- **Keys (done, v1.0.0):** each user enters their AI key and Brave key on the site, kept in a cookie. Neither comes from `.env` any more, for the installer too.
+- **No Brave key (done, v1.0.0):** the debate and `/bilan` work. Fact-checking works without a Brave key when the installer hosts SearXNG (this replaces the earlier rule that fact-checking needs a Brave key).
+- **Providers (done, v1.0.0):** a list offered on the site. Only the installer can add a free URL, in `.env` (local models included). The AI providers use the OpenAI chat/completions format, and LiteLLM is not used.
+- **Search sources (done, v1.0.0):** a fixed list of two, SearXNG and Brave Search. SearXNG is the default source when the installer hosts it. Brave is used with the user's own key. Hosting SearXNG is optional. The two are never queried together and neither falls back to the other: a saved Brave key always wins, and its errors are shown.
+- **History (done, v1.0.0):** stored on the server, with an anonymous identity per browser. No sharing between devices.
+- **Abuse (done, v1.0.0):** caps on debates and requests, and purge of inactive debates. Per browser: 30 debates, 60 AI requests an hour, 1 at a time. Server: 2,000 debates, 10 AI requests at once. Per IP: 120 AI requests and 120 model lists an hour, 3 AI requests at once, in memory only. Purge after 30 days without activity. Without Funnel (localhost or a tailnet), the same code applies.
+- **Existing debates (done, v1.0.0):** permanently deleted, without a backup.
 
 What I corrected or added to the owner's plan:
 
 - **Cookie:** set by the server with `HttpOnly`, `Secure` and `SameSite=Strict`, so page scripts cannot read it. Keys are never stored or logged by the server. It needs HTTPS (or `localhost`).
-- **Access control (done, unreleased):** the Tailscale account check is removed. Anyone who can reach the port gets their own identity, and `PUBLIC_URL` names the address served through a proxy. Funnel was tried on 2027-01-01 with a fake AI: streaming works, and Tailscale replaces any `X-Forwarded-For` a visitor sends with their real address.
-- **Other people's data (done, unreleased):** the installer stores strangers' political opinions, which are sensitive data under GDPR. The page must say what is kept and for how long.
-- **Rule to change (done, unreleased):** `AGENTS.md`, "Keep credentials and provider calls on the server". Calls stay on the server, keys come from the browser.
+- **Access control (done, v1.0.0):** the Tailscale account check is removed. Anyone who can reach the port gets their own identity, and `PUBLIC_URL` names the address served through a proxy. Funnel was tried on 2027-01-01 with a fake AI: streaming works, and Tailscale replaces any `X-Forwarded-For` a visitor sends with their real address.
+- **Other people's data (done, v1.0.0):** the installer stores strangers' political opinions, which are sensitive data under GDPR. The page must say what is kept and for how long.
+- **Rule to change (done, v1.0.0):** `AGENTS.md`, "Keep credentials and provider calls on the server". Calls stay on the server, keys come from the browser.
 - **SearXNG has no key.** Whether it is used is set by the installer in `.env`, as for any URL the installer adds.
 - **The verdict rule applies to every search source.** "Confirmé" and "Faux" need an official or fact-checking source, and the label comes from the domain of each URL, whether the result came from SearXNG or Brave. Check it on SearXNG results before relying on it.
 - **Possible split in two phases:** first the list of AI providers, then the search sources. Each can ship on its own.
@@ -87,9 +87,9 @@ Not decided:
 
 Left for the implementation (the owner asked to see a proposal first):
 
-- The design of the key and provider form, and how providers are plugged into `ask()` and `models()` (done, unreleased).
-- How the search sources plug into `search()` (done, unreleased).
-- The SearXNG setup the installer runs (done, unreleased): a settings file and one container command.
+- The design of the key and provider form, and how providers are plugged into `ask()` and `models()` (done, v1.0.0).
+- How the search sources plug into `search()` (done, v1.0.0).
+- The SearXNG setup the installer runs (done, v1.0.0): a settings file and one container command.
 
 What the current design already sets:
 

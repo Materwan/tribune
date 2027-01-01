@@ -1,22 +1,31 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 — 2027-01-01
+
+Tribune can now be shared: each person uses their own AI provider and key, and has a private history.
+
+**Breaking changes when upgrading from v0.3.0 or earlier**
+
+- **All saved debates are permanently deleted** at the first start, without a backup. They were shared by everyone and belong to no browser. To keep a copy, save `tribune.db` first.
+- Each user brings their own AI and Brave Search keys, kept in a cookie. `OPENCODE_API_KEY` and `BRAVE_API_KEY` are no longer read, even for the installer. The server never stores or logs keys.
+- The single-account Tailscale check and the `OWNER` variable are removed. Anyone who can reach the port can use Tribune.
+- Debates with no reply or guess for 30 days are permanently deleted.
+
+**Added**
+
+- Add a key form on the site, opened by the key button in the header: choose a provider and save or forget your keys. On narrow screens the history button shows its icon only.
+- Add OpenAI, Mistral, OpenRouter, Groq and DeepSeek as providers next to OpenCode Go, and optional `PROVIDER_URL` and `PROVIDER_NAME` variables for another OpenAI-compatible provider, such as a local model.
+- Add SearXNG, hosted by the installer, as a second search source: set `SEARXNG_URL` to offer fact-checking to users without a Brave Search key. A saved Brave key always wins, with no fallback.
+- Give each browser its own private history, identified by an `HttpOnly`, `Secure`, `SameSite=Strict` cookie that lasts 30 days from its last use. The database stores only a hash of it.
+- Add fixed caps: 30 saved debates, 60 AI requests an hour and one at a time per browser; 2,000 debates and 10 AI requests at once on the server; 120 AI requests and 120 model lists an hour and 3 AI requests at once per IP address, kept in memory only.
+- Tell users in the key dialog and the help page what is stored, who can read it and for how long.
+- Add a `PUBLIC_URL` variable for serving the site behind a proxy, and a guide to open it to the internet with Tailscale Funnel, on a Tailscale device of its own.
+- Add the MIT licence and a security policy.
+
+**Changed**
 
 - Empty the message box as soon as a message is sent, and give the text back if the reply fails.
-- Explain in the README how to open Tribune to the internet with Tailscale Funnel, on a Tailscale device of its own.
-- Add fixed caps: 30 saved debates, 60 AI requests an hour and one at a time per browser; 2,000 debates and 10 AI requests at once on the server; 120 AI requests and 120 model lists an hour and 3 AI requests at once per IP address, kept in memory only.
-- **Debates with no reply or guess for 30 days are now permanently deleted**, including older ones at the first start.
-- Tell users in the key dialog and the help page what is stored, who can read it and for how long.
-- Add SearXNG, hosted by the installer, as a second search source: set `SEARXNG_URL` to offer fact-checking to users without a Brave Search key. A saved Brave key always wins, with no fallback.
-- Add a key form on the site, opened by the key button in the header: choose a provider and save or forget your keys. On narrow screens the history button shows its icon only.
-- **Breaking:** each user brings their own AI and Brave Search keys, kept in a cookie. `OPENCODE_API_KEY` and `BRAVE_API_KEY` are no longer read, even for the installer. The server never stores or logs keys.
-- Add OpenAI, Mistral, OpenRouter, Groq and DeepSeek as providers next to OpenCode Go.
-- Add optional `PROVIDER_URL` and `PROVIDER_NAME` variables to offer another OpenAI-compatible provider, such as a local model.
-- A model list that cannot be loaded is now reported as an error instead of being replaced by a built-in model.
-- **Breaking: all saved debates are permanently deleted** at the first start after upgrading, without a backup. They were shared by everyone and belong to no browser.
-- Give each browser its own private history, identified by an `HttpOnly`, `Secure`, `SameSite=Strict` cookie that lasts 30 days from its last use. The database stores only a hash of it.
-- **Breaking:** remove the single-account Tailscale check and the `OWNER` variable. Anyone who can reach the port can use Tribune.
-- Add a `PUBLIC_URL` variable for serving the site behind a proxy such as Tailscale Funnel.
+- Report a model list that cannot be loaded as an error instead of replacing it with a built-in model.
 
 ## v0.3.0 — 2026-12-31
 
