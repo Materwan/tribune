@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import net from 'node:net'
 import {DatabaseSync} from 'node:sqlite'
-import {createHash} from 'node:crypto'
-import {copyFileSync,cpSync,mkdtempSync,readdirSync,readFileSync,rmSync} from 'node:fs'
+import {createHash,randomUUID} from 'node:crypto'
+import {copyFileSync,cpSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {tmpdir} from 'node:os'
@@ -16,8 +16,12 @@ after(()=>rmSync(root,{recursive:true}))
 for(const file of ['server.mjs','ai.mjs'])copyFileSync(join(import.meta.dirname,'..',file),join(root,file))
 cpSync(join(import.meta.dirname,'..','public'),join(root,'public'),{recursive:true})
 
-// Runs inside the server process: no request leaves it
+// Runs inside the server process: no request leaves it. While the file named by GATE exists, completions hang
 const stub=`
+import {existsSync} from 'node:fs'
+// HOUR shortens the hourly timer, in milliseconds
+const every=globalThis.setInterval
+if(process.env.HOUR)globalThis.setInterval=(f,ms)=>every(f,ms===36e5?Number(process.env.HOUR):ms)
 globalThis.fetch=async (url,options)=>{
   console.error('fetch '+url)
   if(String(url).includes('brave'))return Response.json({web:{results:[{title:'t',url:'https://www.insee.fr/a',description:'extrait'}]}})
@@ -28,6 +32,7 @@ globalThis.fetch=async (url,options)=>{
   if(key==='Bearer refused-key')return new Response('',{status:401})
   if(String(url).endsWith('/models'))return Response.json({data:[{id:'deepseek-v4.1-flash',type:'chat',api:{'chat-completions':true}}]})
   if(!String(url).endsWith('/chat/completions'))throw Error('no network in tests')
+  while(process.env.GATE&&existsSync(process.env.GATE))await new Promise(resolve=>setTimeout(resolve,10))
   const {messages,stream}=JSON.parse(options.body)
   const system=messages[0].content
   const content=/^(Extrais|Extract)/.test(system)?'{"claims":[{"role":"assistant","fact":"f","query":"q"}]}':/^(Vérificateur|Neutral)/.test(system)?'{"verdict":"'+(system.startsWith('Neutral')?'Confirmed':'Confirmé')+'","reason":"r","indices":[0]}':'Thèse.'
@@ -49,7 +54,7 @@ async function start(t,env){
   const port=await freePort()
   // launched from another directory, with a minimal environment so no real key is inherited
   const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),join(root,'server.mjs')],
-    {cwd:tmpdir(),env:{DB:':memory:',PORT:String(port),...env},stdio:['ignore','ignore','pipe']})
+    {cwd:tmpdir(),env:{DB:':memory:',PORT:String(port),...typeof env==='function'?env(port):env},stdio:['ignore','ignore','pipe']})
   const server={url:'http://127.0.0.1:'+port,port,log:''}
   child.stderr.on('data',chunk=>server.log+=chunk)
   server.stop=async()=>{
@@ -248,7 +253,7 @@ function tempDB(t){
 
 test('wipes debates saved without an owner, then keeps new ones across restarts',async t=>{
   const DB=tempDB(t)
-  const old=new DatabaseSync(DB)
+  const old=new DatabaseSync(DB,{timeout:2000})
   old.exec('CREATE TABLE debates(id TEXT PRIMARY KEY, updated INTEGER, data TEXT)')
   old.prepare('INSERT INTO debates VALUES(?,?,?)').run('old',1,JSON.stringify({topic:'ancien-secret '.repeat(1000)}))
   old.close()
@@ -415,4 +420,201 @@ test('says whether SearXNG is there and never sends its URL',async t=>{
     else assert.match(checked.error,/^La recherche de ce serveur est indisponible\./)
     assert.doesNotMatch(bodies.join(),/searxng\.(down\.)?invalid|8888/)
   }
+})
+
+const day=864e5
+const debate={topic:'Vote',position:'Pour',model}
+// passes validation, so it counts toward the hour, but costs no completion and saves nothing
+const unsaved={...debate,model:'unknown'}
+const refused=(status,error)=>({status,data:{error}})
+async function until(check){
+  for(let i=0;i<300;i++){
+    if(await check())return
+    await new Promise(resolve=>setTimeout(resolve,10))
+  }
+  throw Error('condition never met')
+}
+const completions=server=>server.log.split('/chat/completions').length-1
+function gate(t){
+  const file=join(tempDB(t),'..','gate')
+  writeFileSync(file,'')
+  return {file,open:()=>rmSync(file,{force:true})}
+}
+// rows written straight into the database, far faster than debating
+function insert(DB,owner,count,updated=Date.now()){
+  const db=new DatabaseSync(DB,{timeout:2000})
+  const row=db.prepare('INSERT INTO debates VALUES(?,?,?,?)')
+  db.exec('BEGIN')
+  for(let i=0;i<count;i++){
+    const id=randomUUID()
+    row.run(id,owner,updated,JSON.stringify({id,topic:'t',position:'p',lang:'fr',turns:[],observer:[]}))
+  }
+  db.exec('COMMIT')
+  db.close()
+}
+const ownerOf=client=>createHash('sha256').update(/tribune_id=([\w-]+)/.exec(client.cookie)[1]).digest('hex')
+// uses up a browser's 60 requests of the hour
+async function spend(client,headers,count=60){
+  for(let i=0;i<count;i++)assert.equal((await client.post(unsaved,headers)).data.error,'Modèle indisponible.')
+}
+
+test('caps each browser at 60 AI requests an hour, without blocking anything else',async t=>{
+  const server=await start(t)
+  const alice=await user(server.url), bob=await user(server.url)
+  const {data:d}=await alice.post(debate)
+  const {data:checked}=await alice.post({id:d.id,version:1,input:'/vérifie',guessFirst:true,model})
+  // invalid requests are not counted
+  for(let i=0;i<3;i++)await alice.post({topic:'',model})
+  await spend(alice,undefined,58)
+  const logged=completions(server)
+  assert.deepEqual(await alice.post(debate),refused(429,'Trop de demandes à l’IA. Réessayez dans l’heure.'))
+  assert.deepEqual(await alice.post({id:d.id,version:1,input:'x',model,lang:'en'},{Accept:'application/x-ndjson'}),refused(429,'Too many AI requests. Try again within the hour.'))
+  assert.equal(completions(server),logged)
+  const guess={list:'observer',entry:0,check:0,value:'Vrai'}
+  assert.equal((await alice.post({id:d.id,version:1,observerVersion:checked.observer.length,guess})).status,200)
+  assert.equal((await alice.post({keys})).status,200)
+  assert.equal((await alice.get('/api')).list.length,1)
+  assert.deepEqual(await alice.post({id:d.id,version:1,remove:true}),{status:200,data:{}})
+  assert.equal((await bob.post(debate)).status,200)
+})
+
+test('caps saved debates per browser and on the server',async t=>{
+  const DB=tempDB(t), held=gate(t)
+  held.open()
+  const server=await start(t,{DB,GATE:held.file})
+  const alice=await user(server.url), bob=await user(server.url), carol=await user(server.url)
+  await alice.get('/api')
+  insert(DB,ownerOf(alice),29)
+  const {status,data:d}=await alice.post(debate)
+  assert.equal(status,200)
+  assert.deepEqual(await alice.post(debate),refused(400,'Vous avez déjà 30 débats. Supprimez-en un dans l’historique.'))
+  assert.deepEqual(await alice.post({...debate,lang:'en'}),refused(400,'You already have 30 debates. Delete one from the history.'))
+  assert.equal((await alice.post({id:d.id,version:1,input:'x',model})).status,200)
+  assert.equal((await bob.post(debate)).status,200)
+  assert.equal((await alice.post({id:d.id,version:3,remove:true})).status,200)
+  assert.equal((await alice.post(debate)).status,200)
+  // 31 debates so far: fill the server up to 1,999
+  insert(DB,'someone else',1999-31)
+  // a debate still being created takes the last place
+  writeFileSync(held.file,'')
+  const logged=completions(server)
+  const last=bob.post(debate)
+  await until(()=>completions(server)>logged)
+  assert.deepEqual(await carol.post(debate),refused(400,'Le serveur est plein. Réessayez plus tard.'))
+  held.open()
+  const {data:mine}=await last
+  assert.deepEqual(await carol.post({...debate,lang:'en'}),refused(400,'The server is full. Try again later.'))
+  assert.equal((await bob.post({id:mine.id,version:1,input:'x',model})).status,200)
+  assert.equal((await bob.post({id:mine.id,version:3,remove:true})).status,200)
+  assert.equal((await carol.post(debate)).status,200)
+})
+
+test('answers one request per browser, three per address and ten on the server at once',async t=>{
+  const held=gate(t)
+  held.open()
+  const server=await start(t,port=>({GATE:held.file,PUBLIC_URL:'http://127.0.0.1:'+port}))
+  const from=n=>({'X-Forwarded-For':'203.0.113.'+n})
+  const clients=[]
+  for(let i=0;i<11;i++)clients.push(await user(server.url))
+  const [alice]=clients, last=clients[10]
+  const {data:first}=await alice.post(debate)
+  const {data:other}=await alice.post(debate)
+  writeFileSync(held.file,'')
+  const logged=completions(server)
+  const running=[alice.post({id:first.id,version:1,input:'x',model})]
+  // three requests per address
+  clients.slice(1,10).forEach((client,i)=>running.push(client.post(debate,from(Math.floor(i/3)))))
+  await until(()=>completions(server)===logged+10)
+  const busy='Une réponse est déjà en cours.'
+  assert.deepEqual(await alice.post({id:other.id,version:1,input:'x',model}),refused(429,busy))
+  assert.deepEqual(await alice.post({id:first.id,version:1,input:'x',model,lang:'en'}),refused(429,'A reply is already in progress.'))
+  assert.deepEqual(await alice.post({id:first.id,version:1,remove:true}),refused(400,busy))
+  assert.deepEqual(await alice.post({id:other.id,version:1,remove:true}),{status:200,data:{}})
+  const crowded='Trop de réponses en cours depuis votre connexion. Réessayez dans un instant.'
+  assert.deepEqual(await last.post(debate,from(0)),refused(429,crowded))
+  assert.deepEqual(await last.post({...debate,lang:'en'},from(0)),refused(429,'Too many replies in progress from your connection. Try again in a moment.'))
+  assert.deepEqual(await last.post(debate),refused(429,'Le serveur est occupé. Réessayez dans un instant.'))
+  assert.deepEqual(await last.post({...debate,lang:'en'}),refused(429,'The server is busy. Try again in a moment.'))
+  held.open()
+  for(const r of await Promise.all(running))assert.equal(r.status,200)
+  assert.equal((await last.post(debate,from(0))).status,200)
+  assert.equal((await alice.post(debate)).status,200)
+})
+
+test('frees the slot after a provider failure or a client that leaves',async t=>{
+  const held=gate(t)
+  held.open()
+  const server=await start(t,{GATE:held.file})
+  const client=await user(server.url)
+  await client.post({keys:{...keys,key:'down-key'}})
+  assert.equal((await client.post(debate)).status,502)
+  await client.post({keys})
+  writeFileSync(held.file,'')
+  const leave=new AbortController()
+  const r=await client.call('/api',{method:'POST',signal:leave.signal,headers:{Origin:server.url,'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(debate)})
+  assert.equal(r.status,200)
+  await until(()=>completions(server)===1)
+  leave.abort()
+  held.open()
+  await until(async()=>(await client.get('/api')).list.length===1)
+  assert.equal((await client.post(debate)).status,200)
+})
+
+test('counts 120 requests an hour per address, ignoring X-Forwarded-For without PUBLIC_URL',async t=>{
+  const {url}=await start(t)
+  for(const address of ['203.0.113.1','203.0.113.2'])await spend(await user(url),{'X-Forwarded-For':address})
+  const client=await user(url)
+  assert.deepEqual(await client.post(unsaved,{'X-Forwarded-For':'203.0.113.3'}),refused(429,'Trop de demandes à l’IA. Réessayez dans l’heure.'))
+})
+
+test('with PUBLIC_URL, counts the last X-Forwarded-For address of the local proxy, by /64 in IPv6',async t=>{
+  const {url}=await start(t,port=>({PUBLIC_URL:'http://127.0.0.1:'+port}))
+  const from=address=>({'X-Forwarded-For':address})
+  const client=await user(url)
+  const status=async address=>(await client.post(unsaved,address&&from(address))).status
+  for(const address of ['203.0.113.9','2001:db8:1:2::1','2001:db8::1'])
+    for(let i=0;i<2;i++)await spend(await user(url),from(address))
+  for(const address of ['203.0.113.9','198.51.100.7, 203.0.113.9','::ffff:203.0.113.9','2001:DB8:1:2:ffff:0:0:9','2001:0db8:0001:0002::','2001:db8:0:0:5::'])
+    assert.equal(await status(address),429,address)
+  // 400 is the unknown model: the request got past the caps
+  for(const address of ['203.0.113.9, 198.51.100.7','2001:db8:1:3::1','2001:db8:0:1::1','::ffff:198.51.100.8',undefined])
+    assert.equal(await status(address),400,address)
+})
+
+test('purges debates inactive for 30 days at startup',async t=>{
+  const DB=tempDB(t)
+  let server=await start(t,{DB})
+  const client=await user(server.url)
+  await client.get('/api')
+  await server.stop()
+  insert(DB,ownerOf(client),1,Date.now()-31*day)
+  insert(DB,ownerOf(client),1,Date.now()-29*day)
+  server=await start(t,{DB})
+  const {list}=await browser(server.url,client.cookie).get('/api')
+  assert.equal(list.length,1)
+  assert.ok(list[0].updated>Date.now()-30*day)
+})
+
+test('caps model lists per address, whatever the browser or key',async t=>{
+  const {url}=await start(t)
+  const alice=await user(url), bob=await user(url)
+  for(let i=0;i<120;i++)assert.equal((await alice.call('/api/models')).status,200)
+  const r=await bob.call('/api/models?lang=en')
+  assert.deepEqual({status:r.status,data:await r.json()},refused(429,'Too many AI requests. Try again within the hour.'))
+  // debates have their own count
+  assert.equal((await bob.post(debate)).status,200)
+})
+
+test('a locked database delays the hourly purge without stopping the server',async t=>{
+  const DB=tempDB(t)
+  const server=await start(t,{DB,HOUR:'50'})
+  const client=await user(server.url)
+  await client.get('/api')
+  insert(DB,ownerOf(client),1,Date.now()-31*day)
+  const db=new DatabaseSync(DB,{timeout:2000})
+  db.exec('BEGIN IMMEDIATE')
+  await until(()=>server.log.includes('purge: database is locked'))
+  db.exec('ROLLBACK')
+  db.close()
+  await until(async()=>(await client.get('/api')).list.length===0)
 })

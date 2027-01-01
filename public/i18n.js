@@ -12,7 +12,7 @@ const text={
   keys:'Vos clés',addKey:'Ajouter une clé pour choisir un modèle',providerLabel:'Fournisseur d’IA',apiKey:name=>'Clé API '+name,optional:'(facultative)',
   keySaved:'Clé enregistrée. Collez-en une autre pour la remplacer.',pasteKey:'Collez votre clé',getKey:name=>'Obtenir une clé '+name,
   braveKey:'Clé Brave Search (facultative)',braveHint:'Sans clé Brave, le débat et le bilan fonctionnent, mais pas la vérification des faits.',searxngHint:'Sans clé Brave, la recherche passe par le SearXNG de ce serveur.',
-  save:'Enregistrer',forget:'Oublier mes clés',keysNote:'Vos clés restent dans un cookie de ce navigateur. Le serveur s’en sert pour chaque appel, sans les enregistrer.',
+  save:'Enregistrer',forget:'Oublier mes clés',keysNote:'Vos clés restent dans un cookie de ce navigateur. Le serveur s’en sert pour chaque appel, sans les enregistrer. Vos débats sont conservés sur le serveur, puis supprimés après 30 jours sans activité. Détails dans le mode d’emploi.',
   checking:'Vérification de la clé…',loadingKeys:'Chargement de vos clés…',
   categories:['Énergie','Institutions','Logement','Économie'],
   // two pages of four, one per category
@@ -46,7 +46,14 @@ const text={
    'Dans l’observateur, Vérifier analyse le dernier échange. Un vérificateur indépendant examine au plus un fait de chaque côté à partir d’extraits de recherche web. « Introuvable » signifie que les preuves manquent.',
    'Bilan examine les raisonnements des deux côtés et vérifie au plus deux nouveaux faits par côté, en tenant compte des vérifications précédentes. Vous pouvez aussi demander des informations, des sources ou de l’aide à l’observateur.',
    'Avec « Deviner avant de voir », activé dans l’observateur, répondez Vrai, Faux ou Je ne sais pas pour chaque affirmation vérifiée avant de voir son verdict et ses sources.',
-   'Les débats sont enregistrés sur le serveur et transmis au fournisseur d’IA que vous choisissez. Les requêtes de recherche sont adressées à Brave Search avec votre clé, ou sinon au SearXNG de ce serveur, qui les transmet à des moteurs de recherche publics. Évitez les données sensibles.'
+   'Le serveur enregistre le sujet, la position, les messages et les vérifications de chaque débat. Ces données peuvent révéler vos opinions politiques.',
+   'Elles ne sont pas chiffrées sur ce serveur : la personne qui l’administre peut les lire.',
+   'Un débat est supprimé après 30 jours sans réponse ni avis de votre part. L’ouvrir pour le relire ne compte pas. Vous pouvez aussi le supprimer tout de suite dans l’historique.',
+   'Vos messages sont envoyés au fournisseur d’IA que vous choisissez. Les requêtes de recherche vont à Brave Search avec votre clé, ou sinon au SearXNG de ce serveur, qui les transmet à des moteurs de recherche publics.',
+   'Votre adresse IP reste en mémoire une heure au plus, ou le temps d’une réponse en cours, uniquement pour limiter les abus.',
+   'Un cookie identifie votre navigateur. Si vous l’effacez, vous perdez l’accès à vos débats.',
+   'N’écrivez pas de noms ni de données personnelles sensibles.',
+   'Limites par utilisateur : 30 débats enregistrés et 60 demandes à l’IA par heure, une à la fois.'
   ]
  },
  en:{
@@ -61,7 +68,7 @@ const text={
   keys:'Your keys',addKey:'Add a key to choose a model',providerLabel:'AI provider',apiKey:name=>name+' API key',optional:'(optional)',
   keySaved:'Key saved. Paste another to replace it.',pasteKey:'Paste your key',getKey:name=>'Get a '+name+' key',
   braveKey:'Brave Search key (optional)',braveHint:'Without a Brave key, debates and reviews work, but fact-checking does not.',searxngHint:'Without a Brave key, searches go through this server’s SearXNG.',
-  save:'Save',forget:'Forget my keys',keysNote:'Your keys stay in a cookie in this browser. The server uses them for each call without storing them.',
+  save:'Save',forget:'Forget my keys',keysNote:'Your keys stay in a cookie in this browser. The server uses them for each call without storing them. Your debates are kept on the server, then deleted after 30 days without activity. Details in How to play.',
   checking:'Checking the key…',loadingKeys:'Loading your keys…',
   categories:['Energy','Institutions','Housing','Economy'],
   ideas:[
@@ -95,7 +102,14 @@ const text={
    'In the observer, Check analyses the latest exchange. An independent checker examines at most one fact from each side using web search excerpts. “Not found” means there is not enough evidence.',
    'Review examines the reasoning on both sides and checks at most two new facts per side, taking earlier checks into account. You can also ask the observer for information, sources or help.',
    'With “Guess before seeing”, turned on in the observer, answer True, False or I don’t know for each checked claim before seeing its verdict and sources.',
-   'Debates are saved on the server and sent to the AI provider you choose. Search queries are sent to Brave Search with your key, or otherwise to this server’s SearXNG, which forwards them to public search engines. Avoid sensitive data.'
+   'The server stores the topic, the position, the messages and the fact-checks of each debate. This data can reveal your political opinions.',
+   'It is not encrypted on this server: whoever runs the server can read it.',
+   'A debate is deleted after 30 days with no reply or answer from you. Opening it to read it does not count. You can also delete it at once from the history.',
+   'Your messages are sent to the AI provider you choose. Search queries go to Brave Search with your key, or otherwise to this server’s SearXNG, which forwards them to public search engines.',
+   'Your IP address is kept in memory for at most one hour, or while a reply is in progress, only to limit abuse.',
+   'A cookie identifies your browser. If you clear it, you lose access to your debates.',
+   'Do not write names or sensitive personal data.',
+   'Limits per user: 30 saved debates and 60 AI requests an hour, one at a time.'
   ]
  }
 }

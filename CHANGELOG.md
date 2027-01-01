@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add fixed caps: 30 saved debates, 60 AI requests an hour and one at a time per browser; 2,000 debates and 10 AI requests at once on the server; 120 AI requests and 120 model lists an hour and 3 AI requests at once per IP address, kept in memory only.
+- **Debates with no reply or guess for 30 days are now permanently deleted**, including older ones at the first start.
+- Tell users in the key dialog and the help page what is stored, who can read it and for how long.
 - Add SearXNG, hosted by the installer, as a second search source: set `SEARXNG_URL` to offer fact-checking to users without a Brave Search key. A saved Brave key always wins, with no fallback.
 - Add a key form on the site, opened by the key button in the header: choose a provider and save or forget your keys. On narrow screens the history button shows its icon only.
 - **Breaking:** each user brings their own AI and Brave Search keys, kept in a cookie. `OPENCODE_API_KEY` and `BRAVE_API_KEY` are no longer read, even for the installer. The server never stores or logs keys.

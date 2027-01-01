@@ -17,7 +17,17 @@ const columns=db.prepare("SELECT name FROM pragma_table_info('debates')").all()
 if(columns.length&&!columns.some(c=>c.name==='owner'))db.exec('DROP TABLE debates; VACUUM')
 db.exec('CREATE TABLE IF NOT EXISTS debates(id TEXT PRIMARY KEY, owner TEXT NOT NULL, updated INTEGER, data TEXT); CREATE INDEX IF NOT EXISTS debates_owner ON debates(owner)')
 const get=(id,owner)=>JSON.parse(db.prepare('SELECT data FROM debates WHERE id=? AND owner=?').get(id,owner)?.data||'null')
-const pending=new Set()
+// one AI request per owner: owner -> visitor's address and id of the debate being answered, null while it is being created
+const pending=new Map()
+// shortcut: 60 AI requests an hour per browser, 120 AI requests and 120 model lists per IP address, in fixed hours so a burst across the reset can reach twice the cap; use a sliding window if that gets abused
+const hourly=new Map()
+const purge=()=>db.prepare('DELETE FROM debates WHERE updated<?').run(Date.now()-30*864e5)
+purge()
+setInterval(()=>{
+  hourly.clear()
+  // a locked database must not stop the server: the next hour tries again
+  try{purge()}catch(e){console.error('purge: '+e.message)}
+},36e5).unref()
 const aliases={'/verifie':'/vérifie','/check':'/vérifie','/review':'/bilan'}
 const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/art.js':['art.js','text/javascript'],'/i18n.js':['i18n.js','text/javascript'],'/favicon.svg':['favicon.svg','image/svg+xml'],'/favicon.ico':['favicon.ico','image/x-icon']}
 // TLS_CERT and TLS_KEY name PEM files from `tailscale cert`; without them the server speaks plain HTTP for local development
@@ -30,6 +40,17 @@ const valid=value=>typeof value==='string'&&/^[!-~]{0,500}$/.test(value)
 const explain=(e,lang)=>e.key?say(e.key,lang,e.arg):say('unavailable',lang)
 // only what the browser may see: never a key, nor the installer's URL
 const keyState=keys=>({providers:Object.entries(providers()).map(([id,{name,link,optional}])=>({id,name,link,optional:!!optional})),provider:keys?.provider??null,hasKey:!!keys?.key,hasBrave:!!keys?.brave,searxng:!!searxng()})
+// the address the caps count: a whole /64 in IPv6, since one user owns it
+function visitor(req){
+  let ip=req.socket.remoteAddress||''
+  // only a proxy on this machine can be trusted to set the header: from anywhere else it is forgeable
+  if(PUBLIC_URL&&/^(::ffff:)?127\.|^::1$/.test(ip))ip=req.headers['x-forwarded-for']?.split(',').at(-1).trim()||ip
+  ip=ip.replace(/^::ffff:(?=[\d.]+$)/i,'')
+  if(!ip.includes(':'))return ip
+  const [head,tail]=ip.split('::').map(part=>part?part.split(':'):[])
+  const groups=tail?[...head,...Array(Math.max(0,8-head.length-tail.length)).fill('0'),...tail]:head
+  return groups.slice(0,4).map(group=>parseInt(group,16).toString(16)).join(':')
+}
 const handle=async(req,res)=>{
   function send(data,status=200){
     res.writeHead(status,{'Content-Type':'application/json'})
@@ -91,6 +112,10 @@ const handle=async(req,res)=>{
     if(path==='/api/models'){
       const keys=readKeys()
       if(!keys)return send({error:say('noKey',lang)},400)
+      // a new key means a call to its provider: without a cap, anyone could test keys from this server
+      const ip='models:'+visitor(req)
+      if(hourly.get(ip)>=120)return send({error:say('tooMany',lang)},429)
+      hourly.set(ip,(hourly.get(ip)||0)+1)
       return send({models:await models(keys)})
     }
     if(path==='/api')return send({list:db.prepare("SELECT id,updated,json_extract(data,'$.topic') topic,json_extract(data,'$.position') position,coalesce(json_extract(data,'$.lang'),'fr') lang FROM debates WHERE owner=? ORDER BY updated DESC").all(owner)})
@@ -103,7 +128,7 @@ const handle=async(req,res)=>{
   if(req.method!=='POST'||path!=='/api'||req.headers.origin!==site.origin||req.headers['content-type']!=='application/json')return send({},403)
   const owner=identify()
   // lang is the interface language, for error messages; a debate keeps its own in d.lang
-  let id,emit,lang='fr'
+  let held,emit,lang='fr'
   try{
     let raw=''
     req.setEncoding('utf8')
@@ -111,10 +136,10 @@ const handle=async(req,res)=>{
     const body=JSON.parse(raw)
     lang=body.lang==='en'?'en':'fr'
     if(body.keys!==undefined)return saveKeys(body.keys,lang)
-    const reject=key=>send({error:say(key,lang)},400)
+    const reject=(key,status=400)=>send({error:say(key,lang)},status)
     const d=body.id?get(body.id,owner):{id:randomUUID(),topic:body.topic?.trim(),position:body.position?.trim(),lang,turns:[],observer:[]}
     if(!d)return reject('noDebate')
-    if(pending.has(d.id))return reject('busy')
+    if(pending.get(owner)?.id===d.id&&(body.remove||body.guess!==undefined))return reject('busy')
     if(body.id && (d.turns.length!==body.version || (body.observerVersion!==undefined && (d.observer?.length||0)!==body.observerVersion)))return reject('stale')
     if(body.id && body.remove){
       db.prepare('DELETE FROM debates WHERE id=? AND owner=?').run(d.id,owner)
@@ -134,8 +159,20 @@ const handle=async(req,res)=>{
     if(!d.topic||!d.position||d.topic.length>250||d.position.length>1200||(body.id&&!input)||input.length>5000)return reject('badFields')
     const keys=readKeys()
     if(!keys)return reject('noKey')
-    id=d.id
-    pending.add(id)
+    if(pending.has(owner))return reject('busy',429)
+    const ip='ip:'+visitor(req), running=[...pending.values()]
+    if(running.filter(r=>r.ip===ip).length>=3)return reject('addressBusy',429)
+    if(running.length>=10)return reject('serverBusy',429)
+    if(!body.id){
+      const count=db.prepare('SELECT count(*) total, count(*) FILTER (WHERE owner=?) own FROM debates').get(owner)
+      if(count.own>=30)return reject('maxDebates')
+      // debates still being created are not in the table yet
+      if(count.total+running.filter(r=>!r.id).length>=2000)return reject('serverFull')
+    }
+    if(hourly.get(owner)>=60||hourly.get(ip)>=120)return reject('tooMany',429)
+    for(const key of [owner,ip])hourly.set(key,(hourly.get(key)||0)+1)
+    held=true
+    pending.set(owner,{ip,id:body.id?d.id:null})
     const ai={...keys,model:body.model}
     if(!(await models(ai)).some(m=>m.id===ai.model))return reject('noModel')
     d.model=ai.model
@@ -156,7 +193,7 @@ const handle=async(req,res)=>{
       if(input)d.turns.push({role:'user',content:input})
       d.turns.push({role:'assistant',content:answer})
     }
-    db.prepare('INSERT INTO debates(id,owner,updated,data) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, data=excluded.data WHERE owner=excluded.owner').run(id,owner,Date.now(),JSON.stringify(d))
+    db.prepare('INSERT INTO debates(id,owner,updated,data) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, data=excluded.data WHERE owner=excluded.owner').run(d.id,owner,Date.now(),JSON.stringify(d))
     if(emit){emit('done',d);res.end()}
     else send(d)
   }catch(e){
@@ -164,7 +201,7 @@ const handle=async(req,res)=>{
     if(emit){emit('error',error);res.end()}
     else send({error},502)
   }
-  finally{if(id)pending.delete(id)}
+  finally{if(held)pending.delete(owner)}
 }
 const server=tls?https.createServer({cert:readFileSync(TLS_CERT),key:readFileSync(TLS_KEY)},handle):http.createServer(handle)
 server.listen(port,address)
